@@ -1,6 +1,6 @@
-# Aether
+# audio-visualizer · [GitHub Pages](https://grantklassy.github.io/audio-visualizer/)
 
-[Open the visualizer](https://grantklassy.github.io/audio-visualizer/) and press **Play** to hear *Afterglow*, an original synthesized loop. Move a pointer or drag across the image to change the viewing angle. The sculpture keeps moving in silence.
+Open **Aether** and press **Play** to hear *Afterglow*, an original synthesized loop. Move a pointer or drag across the image to change the viewing angle. The sculpture keeps moving in silence.
 
 **Audio source** opens a local file, browser tab, system audio, microphone, demo track or a controlled sync signal. Files play from a local object URL and support seeking. The demo and sync signal loop. Capture requires permission and has a persistent stop button. Aether never records, uploads or relays audio.
 
