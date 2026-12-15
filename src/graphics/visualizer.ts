@@ -3,13 +3,13 @@ import type { AudioEngine } from '../audio/engine'
 import { Metric } from '../audio/metrics'
 import { report } from './diagnostics'
 import { FramePacing } from './performance'
-import type { Preset } from './preset'
+import type { DisplaySettings, Preset } from './preset'
 import { bindView, type View } from './view'
 import { createRenderer } from './renderer'
 
 export interface Settings {
   view: View
-  sensitivity: number
+  display: DisplaySettings
 }
 
 export function visualize(
@@ -36,10 +36,10 @@ export function visualize(
 
   function fit(gpu: WebGPURenderer, scene: Preset) {
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight)
-    const { dpr, density, pixels } = pacing.budget
+    const { dpr, instances, pixels } = pacing.budget
     const scale = Math.min(dpr, window.devicePixelRatio, Math.sqrt(pixels / (w * h)), 4096 / Math.max(w, h))
     gpu.setSize(Math.round(w * scale), Math.round(h * scale), false)
-    scene.resize(canvas.width, canvas.height, density)
+    scene.resize(canvas.width, canvas.height, instances)
     resize = false
   }
 
@@ -58,13 +58,13 @@ export function visualize(
       last = now
       if (pacing.frame(ms) || resize) fit(renderer, preset)
       const metrics = audio.sample()
-      const { view, sensitivity } = settings
-      const moved = view.x !== 0 || view.y !== 0 || Math.abs(view.zoom - 1) > 0.001
+      const { view, display } = settings
+      const moved = view.x !== 0 || view.y !== 0 || view.offsetX !== 0 || view.offsetY !== 0 || Math.abs(view.zoom - 1) > 0.001
       if (exploring !== moved) {
         exploring = moved
         canvas.toggleAttribute('data-exploring', moved)
       }
-      const render = preset.update(Math.min(ms / 1000, 0.08), metrics, sensitivity, view, audio.getStatus().sharing)
+      const render = preset.update(Math.min(ms / 1000, 0.08), metrics, display, view, audio.getStatus().sharing)
       if (render) renderer.render(preset.scene, preset.camera)
       if (!canvas.dataset.ready) {
         canvas.dataset.ready = 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL2'

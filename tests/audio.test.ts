@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { Analysis, longSize } from '../src/audio/analysis'
 import { Spectrum } from '../src/audio/fft'
-import { columns, Metric as M } from '../src/audio/metrics'
+import { columns, frequencies, Metric as M } from '../src/audio/metrics'
 import { Timeline } from '../src/audio/timeline'
 
 function analyze(rate: number, signal: (time: number) => number, anti = false, size = 128) {
@@ -26,14 +26,27 @@ function tone(rate: number, frequency: number, amplitude = 0.5, anti = false) {
 }
 
 test.each([44100, 48000, 96000])('log spectrum places tones under the labeled bars at %i Hz', rate => {
-  for (const [hz, column] of [[50, 4], [125, 11], [250, 16], [500, 21], [1000, 26], [8000, 41], [16000, 46]]) {
+  for (const [hz, column] of [[38, 35], [50, 42], [125, 66], [250, 84], [500, 102], [1000, 121], [8000, 175], [16000, 194]]) {
     const bars = tone(rate, hz).subarray(M.spectrum)
     expect(bars.length).toBe(columns)
     expect(bars[column]).toBeGreaterThan(0.7)
-    expect(Math.abs(bars.indexOf(Math.max(...bars)) - column)).toBeLessThanOrEqual(1)
-    expect(bars[(column + 20) % columns]).toBeLessThan(0.08)
+    expect(Math.abs(bars.indexOf(Math.max(...bars)) - column)).toBeLessThanOrEqual(hz >= 4000 ? 1 : 4)
+    expect(bars[(column + 70) % columns]).toBeLessThan(0.08)
   }
   expect(tone(rate, 0).subarray(M.spectrum).every(value => value === 0)).toBe(true)
+})
+
+test('a 1 ms release starts on the first silent block even with bass still in the FFT window', () => {
+  const dsp = new Analysis(48000, { attackMs: 1, releaseMs: 1 })
+  const block = new Float32Array(128)
+  for (let i = 0; i < 90; i++) {
+    for (let j = 0; j < block.length; j++) block[j] = sine((i * block.length + j) / 48000, 48)
+    dsp.process(block, block, (i + 1) * 128 / 48000)
+  }
+  expect(Math.max(...dsp.values.subarray(M.spectrum))).toBeGreaterThan(0.8)
+  block.fill(0)
+  dsp.process(block, block, 91 * 128 / 48000)
+  expect(Math.max(...dsp.values.subarray(M.spectrum))).toBeLessThan(0.07)
 })
 
 test.each([44100, 48000, 96000])('band selectivity and levels at %i Hz', rate => {
@@ -124,6 +137,22 @@ test('a detected impulse is available at its timestamp with no extra delay', () 
   expect(queue.sample(0.079)[M.transient]).toBe(0)
   expect(queue.sample(0.080)[M.transient]).toBe(1)
   expect(queue.sample(0.310)[M.transient]).toBeLessThan(0.05)
+})
+
+test('volume follows absolute stereo RMS with 1 ms attack and configurable release down to 1 ms', () => {
+  const dsp = new Analysis(48000)
+  const block = new Float32Array(48).fill(0.5)
+  dsp.process(block, block, 0.001)
+  const first = dsp.values[M.volume]
+  expect(first).toBeCloseTo(0.5 * (1 - Math.exp(-1)), 5)
+  block.fill(0)
+  dsp.process(block, block, 0.002)
+  expect(dsp.values[M.volume]).toBeCloseTo(first * Math.exp(-1 / 20), 5)
+  dsp.configure({ ...frequencies, attackMs: 1, releaseMs: 1 })
+  dsp.process(block, block, 0.003)
+  expect(dsp.values[M.volume]).toBeCloseTo(first * Math.exp(-1 / 20 - 1), 5)
+  expect(tone(48000, 1500, 0.5, true)[M.volume]).toBeCloseTo(0.5 / Math.SQRT2)
+  expect(tone(48000, 1500, 0.05)[M.volume]).toBeCloseTo(0.05 / Math.SQRT2)
 })
 
 test('envelope settings change attack and release independently of onset', () => {

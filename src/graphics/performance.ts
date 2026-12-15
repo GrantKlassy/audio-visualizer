@@ -1,9 +1,9 @@
 // Bound both fill cost and vertex cost. Preset data stays on the GPU when
 // changing tiers. One second windows keep individual stalls from causing churn.
 const tiers = [
-  { dpr: 1, pixels: 950_000, density: 0.42 },
-  { dpr: 1.4, pixels: 1_800_000, density: 0.68 },
-  { dpr: 1.8, pixels: 3_200_000, density: 1 },
+  { dpr: 1, pixels: 950_000, instances: 1200 },
+  { dpr: 1.4, pixels: 1_800_000, instances: 3200 },
+  { dpr: 1.8, pixels: 3_200_000, instances: 6400 },
 ]
 
 export class FramePacing {
@@ -15,6 +15,7 @@ export class FramePacing {
   private square = 0
   private frames = 0
   private pressure = 0
+  private slowFrames = 0
   private stable = 0
   private readonly ceiling: number
 
@@ -24,13 +25,21 @@ export class FramePacing {
   }
 
   reset() {
-    this.sum = this.square = this.frames = this.pressure = this.stable = 0
+    this.sum = this.square = this.frames = this.pressure = this.stable = this.slowFrames = 0
   }
 
   get budget() { return tiers[this.tier] }
 
   frame(ms: number): boolean {
     if (ms <= 0) return false
+    // Several consecutively missed frames can indicate a growing GPU
+    // backlog. Step down before it takes seconds to drain.
+    this.slowFrames = ms > 1000 / 30 ? this.slowFrames + 1 : 0
+    if (this.slowFrames >= 6 && this.tier > 0) {
+      this.tier--
+      this.reset()
+      return true
+    }
     this.sum += ms
     this.square += ms * ms
     this.frames++

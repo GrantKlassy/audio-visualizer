@@ -1,12 +1,12 @@
 /// <reference types="audioworklet" />
-import { Analysis, type Envelope } from './analysis'
+import { Analysis, type AnalysisSettings } from './analysis'
 
 class FeatureProcessor extends AudioWorkletProcessor {
   private readonly dsp = new Analysis(sampleRate)
 
   constructor() {
     super()
-    this.port.onmessage = ({ data }: MessageEvent<Envelope>) => this.dsp.configure(data)
+    this.port.onmessage = ({ data }: MessageEvent<AnalysisSettings>) => this.dsp.configure(data)
   }
 
   process(inputs: Float32Array[][]) {

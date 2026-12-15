@@ -123,34 +123,141 @@ test('the live bars follow low and high tones, then restore the idle display', a
   await load(page)
   const measure = await page.evaluateHandle(() => {
     const canvas = document.querySelector('canvas')!
-    const ctx = new OffscreenCanvas(240, 160).getContext('2d')!
-    return () => new Promise<number[]>(resolve => requestAnimationFrame(() => {
-      ctx.drawImage(canvas, 0, 0, 240, 160)
-      const pixels = ctx.getImageData(0, 0, 240, 160)
-      const lit = [0, 0]
-      for (let i = 0; i < pixels.data.length; i += 4) {
-        const side = i % (240 * 4) < 120 * 4 ? 0 : 1
-        if (pixels.data[i] > 100 || pixels.data[i + 1] > 100) lit[side]++
+    const ctx = new OffscreenCanvas(480, 320).getContext('2d')!
+    return (hz: number) => new Promise<boolean>(resolve => requestAnimationFrame(() => {
+      ctx.drawImage(canvas, 0, 0, 480, 320)
+      const pixels = ctx.getImageData(0, 0, 480, 320).data
+      const target = Math.log(hz / 10) / Math.log(2000)
+      let lit = 0, outside = 0, tallest = 0
+      for (let x = 0; x < 480; x++) {
+        const fraction = (x / 480 - 0.06) / 0.88
+        let height = 0
+        for (let y = 0; y < 320; y++) {
+          const i = (y * 480 + x) * 4
+          if (pixels[i] > 100 || pixels[i + 1] > 100) height++
+        }
+        if (Math.abs(fraction - target) < 0.075) {
+          lit += height
+          tallest = Math.max(tallest, height)
+        } else outside += height
       }
-      resolve(lit)
+      resolve(tallest > 85 && lit > 300 && lit > 2 * outside)
     }))
   })
   const image = () => page.screenshot({ clip: { x: 60, y: 140, width: 820, height: 300 } })
   const idle = await image()
   await share(page).click()
   await expect.poll(() => level(page, 'Bass')).toBeGreaterThan(15)
-  await expect.poll(async () => {
-    const [left, right] = await measure.evaluate(read => read())
-    return left - 2 * right
-  }).toBeGreaterThan(200)
+  await expect.poll(() => measure.evaluate(read => read(48))).toBe(true)
   await page.evaluate(() => { window.tone.frequency.value = 8000 })
   await expect.poll(() => level(page, 'Highs')).toBeGreaterThan(15)
-  await expect.poll(async () => {
-    const [left, right] = await measure.evaluate(read => read())
-    return right - 2 * left
-  }).toBeGreaterThan(200)
+  await expect.poll(() => measure.evaluate(read => read(8000))).toBe(true)
   await stop(page).click()
   await expect.poll(async () => (await image()).equals(idle)).toBe(true)
+})
+
+test('live settings retune the spectrum and switch to RMS without a new share', async ({ page }) => {
+  await load(page, true)
+  const slider = (name: string) => page.getByRole('slider', { name, exact: true })
+  const edit = (name: string) => page.getByRole('spinbutton', { name: name + ' value' })
+  const canvas = await page.locator('canvas').elementHandle()
+  await share(page).click()
+  await expect.poll(() => level(page, 'Bass')).toBeGreaterThan(15)
+  const analyzer = await page.evaluateHandle(() => window.analyzer)
+  const peak = () => page.evaluate(start => {
+    const bins = window.features!.subarray(start)
+    return bins.indexOf(Math.max(...bins))
+  }, Metric.spectrum)
+  await button(page, 'Settings').click()
+  await expect(slider('Sensitivity')).toHaveValue('125')
+  await expect(slider('Attack')).toHaveValue('1')
+  await expect(slider('Release')).toHaveValue('20')
+  await expect(slider('Bars')).toHaveValue('96')
+  await edit('Release').fill('1')
+  await expect(slider('Release')).toHaveValue('1')
+  await slider('Bars').fill('1')
+  await expect(page.locator('.scale')).toHaveText('Volume · RMS')
+  await expect.poll(() => page.evaluate(i => window.features![i], Metric.volume)).toBeGreaterThan(0.5)
+  await edit('Bars').fill('200')
+  await expect(slider('Bars')).toHaveValue('200')
+  await expect.poll(peak).toBeGreaterThan(35)
+  await expect.poll(peak).toBeLessThan(46)
+  await edit('Min frequency').fill('12')
+  await edit('Max frequency').fill('192')
+  await expect(page.locator('.scale span').first()).toHaveText('12')
+  await expect(page.locator('.scale span').last()).toHaveText('192')
+  await expect.poll(peak).toBeGreaterThan(91)
+  await expect.poll(peak).toBeLessThan(109)
+  await slider('Bass punch').fill('0')
+  await slider('Bar gap').fill('32')
+  await slider('3D history speed').fill('175')
+  await button(page, 'Reset defaults').click()
+  await expect(slider('Release')).toHaveValue('20')
+  await expect(slider('Bars')).toHaveValue('96')
+  await expect(edit('Min frequency')).toHaveValue('10')
+  await expect(edit('Max frequency')).toHaveValue('20000')
+  await expect.poll(peak).toBeLessThan(46)
+  expect(await analyzer.evaluate(node => node === window.analyzer)).toBe(true)
+  expect(await canvas?.evaluate(element => element.isConnected)).toBe(true)
+  expect(await page.evaluate(() => window.requests.length)).toBe(1)
+  expect(await page.evaluate(() => window.connections)).toEqual([true])
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(stop(page)).toBeVisible()
+})
+
+test('the canvas draws exactly the requested number of live bar slots', async ({ page }) => {
+  await load(page)
+  await share(page).click()
+  await expect.poll(() => level(page, 'Bass')).toBeGreaterThan(15)
+  await button(page, 'Settings').click()
+  await page.getByRole('slider', { name: 'Bar gap' }).fill('50')
+  const count = () => page.locator('canvas').evaluate(element => new Promise<number>(resolve => {
+    const canvas = element as HTMLCanvasElement
+    const { width, height } = canvas
+    const ctx = new OffscreenCanvas(width, 16).getContext('2d')!
+    requestAnimationFrame(() => {
+      // Both lit and unlit cells have a visible face, with a black gap in between.
+      ctx.drawImage(canvas, 0, Math.floor(height * 0.4), width, 16, 0, 0, width, 16)
+      const pixels = ctx.getImageData(0, 0, width, 16).data
+      let bars = 0, last = false
+      for (let x = 0; x < width; x++) {
+        let face = false
+        for (let y = 0; y < 16; y++) {
+          if (pixels[(y * width + x) * 4 + 1] > 5) face = true
+        }
+        if (face && !last) bars++
+        last = face
+      }
+      resolve(bars)
+    })
+  }))
+  for (const bars of [96, 1, 37, 199, 200]) {
+    await page.getByRole('slider', { name: 'Bars', exact: true }).fill(String(bars))
+    await expect.poll(count).toBe(bars)
+  }
+})
+
+test('right-drag pans the flat and rotated views without opening a menu', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await load(page)
+  const canvas = page.locator('canvas')
+  const image = () => page.screenshot({ clip: { x: 160, y: 140, width: 600, height: 300 } })
+  const front = await image()
+  expect(await canvas.evaluate(el => el.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true })))).toBe(false)
+  for (const zoomed of [false, true]) {
+    if (zoomed) await button(page, 'Zoom in').click()
+    const before = await image()
+    await page.mouse.move(470, 315)
+    await page.mouse.down({ button: 'right' })
+    await page.mouse.move(570, 365, { steps: 4 })
+    await page.mouse.up({ button: 'right' })
+    await expect(canvas).toHaveAttribute('data-exploring', '')
+    await expect.poll(async () => (await image()).equals(before)).toBe(false)
+    await page.keyboard.press('0')
+    await expect.poll(async () => (await image()).equals(front)).toBe(true)
+  }
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect(canvas).toHaveAttribute('data-exploring', '')
 })
 
 test('wheel, drag, keyboard and reset expose and restore the 3D spectrum', async ({ page }) => {
@@ -265,7 +372,7 @@ test.describe('touch layout', () => {
     const canvas = page.locator('canvas')
     const first = await canvas.elementHandle()
     await button(page, 'Settings').tap()
-    await expect(page.getByRole('slider')).toHaveCount(3)
+    await expect(page.getByRole('slider')).toHaveCount(9)
     await expect(page.getByText('Graphics quality')).toHaveCount(0)
     await expect(page.getByText('Visual delay')).toHaveCount(0)
     await page.getByRole('slider', { name: 'Sensitivity' }).fill('152')

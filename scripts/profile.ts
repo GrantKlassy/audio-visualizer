@@ -5,6 +5,7 @@ import { softwareArgs } from '../playwright.config.ts'
 // Opt-in benchmark of the production artifact. No instrumentation in the app.
 const software = process.argv.includes('--software')
 const depth = process.argv.includes('--3d')
+const bars = process.argv.find(arg => arg.startsWith('--bars='))?.slice(7)
 const server = await preview({ preview: { port: 4198, strictPort: true, host: '127.0.0.1' } })
 try {
   const browser = await chromium.launch(software ? { args: softwareArgs } : { headless: false })
@@ -36,6 +37,12 @@ try {
       await page.goto('http://127.0.0.1:4198/' + query)
       const canvas = page.locator('canvas[data-ready]')
       await canvas.waitFor()
+      if (bars) {
+        await page.getByRole('button', { name: 'Settings' }).click()
+        await page.getByRole('slider', { name: 'Bars', exact: true }).fill(bars)
+        await page.keyboard.press('Escape')
+      }
+      console.log(await page.locator('input[type=range][aria-label=Bars]').inputValue(), 'bars')
       await page.getByRole('button', { name: 'Share system audio' }).click()
       await page.getByRole('button', { name: 'Stop sharing system audio' }).waitFor()
       await page.waitForFunction(() => document.querySelector('meter')!.value > 10)

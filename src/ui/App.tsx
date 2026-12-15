@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AudioEngine } from '../audio/engine'
 import { canCapture } from '../audio/capture'
+import { defaults } from '../graphics/preset'
 import { createSpectrum } from '../graphics/spectrum'
 import { View } from '../graphics/view'
 import { visualize, type Settings } from '../graphics/visualizer'
 import { Bands, bindMeters } from './Bands'
 import { Icon } from './Icons'
 import { Controls } from './Settings'
+import { FrequencyScale } from './FrequencyScale'
 import './style.css'
 
 export function App() {
   const [engine] = useState(() => new AudioEngine())
-  const [settings] = useState<Settings>(() => ({ sensitivity: 1, view: new View() }))
+  const [settings] = useState<Settings>(() => ({ display: defaults, view: new View() }))
+  const [display, setDisplay] = useState(defaults)
+  const meter = display.bars === 1
   const { sharing, pending, error } = useSyncExternalStore(engine.subscribe, engine.getStatus)
   const [panel, setPanel] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -99,15 +103,16 @@ export function App() {
 
   return <main>
     <canvas ref={canvas} key={attempt} className={hidden ? 'immersive' : ''}
-      aria-label="Frequency spectrum from bass on the left to treble on the right. Drag or use arrow keys to pan, plus and minus to zoom, zero to reset."
+      aria-label={(meter ? 'Stereo RMS volume.' : 'Frequency spectrum from bass on the left to treble on the right.') +
+        ' Drag or use arrows to rotate. Right-drag or Shift and arrows to pan. Plus and minus to zoom, zero to reset.'}
       onClick={() => setHidden(false)} onDoubleClick={fullscreen}/>
     <div className="scale" hidden={hidden} aria-hidden="true">
-      {['31', '63', '125', '250', '500', '1K', '2K', '4K', '8K', '16K'].map(hz => <span key={hz}>{hz}</span>)}
-      <small>Hz</small>
+      {meter ? <span className="volume">Volume · RMS</span> : <FrequencyScale {...display} />}
     </div>
     <div className="navigation" hidden={hidden}>
       <div className="tips">
-        <span><Icon name="move" size={16}/>Drag to pan</span>
+        <span><Icon name="rotate" size={16}/>Drag to rotate</span>
+        <span className="pan"><Icon name="move" size={16}/>Right-drag to pan</span>
         <span><Icon name="scroll" size={16}/><b>Scroll</b><b>Pinch</b> to zoom</span>
       </div>
       <div role="group" aria-label="View controls" className="tools">
@@ -142,7 +147,13 @@ export function App() {
           aria-controls="settings" onClick={() => setPanel(!panel)}>
           <Icon name="sliders" />
         </button>
-        <Controls open={panel} engine={engine} settings={settings}/>
+        <Controls open={panel} engine={engine} display={display} onDisplay={next => {
+          if (display.minHz !== next.minHz || display.maxHz !== next.maxHz) {
+            engine.configure({ minHz: next.minHz, maxHz: next.maxHz })
+          }
+          settings.display = next
+          setDisplay(next)
+        }}/>
         <button className="tool" aria-label="Hide controls" title="Hide controls (H) · Tap to show"
           onClick={conceal}><Icon name="hide"/></button>
         {canExpand && <button className="tool" aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}

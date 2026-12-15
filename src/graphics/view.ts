@@ -5,11 +5,18 @@ const clamp = (value: number, max: number) => Math.max(-max, Math.min(max, value
 export class View {
   x = 0
   y = 0
+  offsetX = 0
+  offsetY = 0
   zoom = 1
 
-  pan(x: number, y: number) {
+  orbit(x: number, y: number) {
     this.x = clamp(this.x + x * 2 / this.zoom, 1)
     this.y = clamp(this.y + y * 2 / this.zoom, 1)
+  }
+
+  pan(x: number, y: number) {
+    this.offsetX = clamp(this.offsetX + x / this.zoom, 0.8)
+    this.offsetY = clamp(this.offsetY + y / this.zoom, 0.65)
   }
 
   scale(factor: number, x = 0, y = 0) {
@@ -21,7 +28,7 @@ export class View {
   }
 
   reset() {
-    this.x = this.y = 0
+    this.x = this.y = this.offsetX = this.offsetY = 0
     this.zoom = 1
   }
 }
@@ -30,7 +37,7 @@ export function bindView(canvas: HTMLCanvasElement, view: View) {
   const points = new Map<number, PointerEvent>()
   let dragging = false
   function down(event: PointerEvent) {
-    if (event.button !== 0 || points.size >= 2) return
+    if ((event.button !== 0 && event.button !== 2) || points.size >= 2) return
     dragging = points.size > 0
     canvas.setPointerCapture(event.pointerId)
     points.set(event.pointerId, event)
@@ -52,11 +59,17 @@ export function bindView(canvas: HTMLCanvasElement, view: View) {
         }
       }
     }
-    view.pan((x - old.clientX) / w / points.size, (y - old.clientY) / h / points.size)
+    const dx = (x - old.clientX) / w / points.size
+    const dy = (y - old.clientY) / h / points.size
+    if (points.size === 2 || (event.buttons & 2) || event.shiftKey) view.pan(dx, dy)
+    else view.orbit(dx, dy)
     points.set(event.pointerId, event)
   }
   function end(event: PointerEvent) {
     points.delete(event.pointerId)
+  }
+  function preventMenu(event: MouseEvent) {
+    event.preventDefault()
   }
   function ignoreDrag(event: MouseEvent) {
     // Only a deliberate tap should restore hidden controls.
@@ -71,14 +84,15 @@ export function bindView(canvas: HTMLCanvasElement, view: View) {
   }
   function key(event: KeyboardEvent) {
     if (event.ctrlKey || event.altKey || event.metaKey || event.target instanceof HTMLInputElement) return
+    const move = event.shiftKey ? 'pan' : 'orbit'
     switch (event.key) {
       case '+': case '=': view.scale(1.2); break
       case '-': view.scale(1 / 1.2); break
       case '0': view.reset(); break
-      case 'ArrowLeft': view.pan(-0.07, 0); break
-      case 'ArrowRight': view.pan(0.07, 0); break
-      case 'ArrowUp': view.pan(0, -0.07); break
-      case 'ArrowDown': view.pan(0, 0.07); break
+      case 'ArrowLeft': view[move](-0.07, 0); break
+      case 'ArrowRight': view[move](0.07, 0); break
+      case 'ArrowUp': view[move](0, -0.07); break
+      case 'ArrowDown': view[move](0, 0.07); break
       default: return
     }
     event.preventDefault()
@@ -86,6 +100,8 @@ export function bindView(canvas: HTMLCanvasElement, view: View) {
 
   canvas.addEventListener('pointerdown', down)
   canvas.addEventListener('pointermove', move)
+  canvas.addEventListener('pointerup', end)
+  canvas.addEventListener('contextmenu', preventMenu)
   canvas.addEventListener('lostpointercapture', end)
   canvas.addEventListener('pointercancel', end)
   canvas.addEventListener('click', ignoreDrag)
@@ -95,6 +111,8 @@ export function bindView(canvas: HTMLCanvasElement, view: View) {
   return () => {
     canvas.removeEventListener('pointerdown', down)
     canvas.removeEventListener('pointermove', move)
+    canvas.removeEventListener('pointerup', end)
+    canvas.removeEventListener('contextmenu', preventMenu)
     canvas.removeEventListener('lostpointercapture', end)
     canvas.removeEventListener('pointercancel', end)
     canvas.removeEventListener('click', ignoreDrag)

@@ -68,7 +68,7 @@ export class Spectrum {
   level(centerHz: number) {
     const { re, im, hz } = this
     const center = centerHz / hz
-    const width = Math.max(1.35, center * 0.17)
+    const width = Math.max(1.35, center * 0.04)
     const end = Math.min(re.length / 2, Math.ceil(center + width))
     let sum = 0
     for (let i = Math.max(1, Math.ceil(center - width)); i < end; i++) {

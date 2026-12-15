@@ -1,6 +1,7 @@
 import workletUrl from './analysis.worklet.ts?worker&url'
 import { envelope, type Envelope } from './analysis'
 import { canCapture, capture } from './capture'
+import { frequencies, type FrequencyRange } from './metrics'
 import { Timeline } from './timeline'
 
 interface Status {
@@ -29,7 +30,7 @@ export class AudioEngine {
   private analyzer?: AudioWorkletNode
   private status = initial
   private listeners = new Set<() => void>()
-  private settings = envelope
+  private settings = { ...envelope, ...frequencies }
   private visible = true
 
   getStatus = () => this.status
@@ -50,9 +51,9 @@ export class AudioEngine {
     return this.timeline.sample(this.clock)
   }
 
-  setEnvelope(value: Envelope) {
-    this.settings = value
-    this.analyzer?.port.postMessage(value)
+  configure(value: Envelope | FrequencyRange) {
+    this.settings = { ...this.settings, ...value }
+    this.analyzer?.port.postMessage(this.settings)
   }
 
   start = async () => {
