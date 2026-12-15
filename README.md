@@ -16,14 +16,18 @@ Use **Settings** to adjust sensitivity, graphics quality, visual offset, attack 
 
 ## Development
 
-Use Node 24.15 or later in the Node 24 line, with npm. The lockfile pins the tested dependency graph. AudioWorklet and capture need a secure context. Use localhost on the development machine or HTTPS for remote devices.
+Use Node 26 and npm. Local development and GitHub Actions share the exact Node version in `.nvmrc`. With nvm installed, run these commands from the repository root on first setup.
 
 ```sh
-nvm use
+nvm install
 npm ci
 npx playwright install --with-deps chromium
 npm run dev
 ```
+
+In a new shell or after switching projects, run `nvm use` in the repository before `npm run dev`. If the pin changes, run `nvm install` again.
+
+AudioWorklet and capture need a secure context. Use localhost on the development machine or HTTPS for remote devices.
 
 | Command | Purpose |
 | --- | --- |

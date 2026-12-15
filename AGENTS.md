@@ -2,6 +2,12 @@
 
 These requirements apply throughout the repository. Read this file before editing. Preserve the visual composition, low latency, consistent frame pacing and mobile compatibility as priorities. Focus on one excellent preset. Explain trade-offs and obtain approval before introducing a major architecture change or new framework.
 
+## Local Node setup
+
+- Before running Node or npm commands, run `nvm use` from the repository root in the same shell. If Bash cannot find `nvm`, first run `source "${NVM_DIR:-$HOME/.nvm}/nvm.sh" --no-use`.
+- Run `nvm install` if the pinned version is missing. Use the npm version bundled with Node. Avoid system Node and temporary Node installations under `/tmp`.
+- Keep `.nvmrc` as the exact version for local development and GitHub Actions. Keep `engines.node` and `@types/node` on the same major version.
+
 ## Boundaries
 
 - Keep Vite, strict TypeScript and a static client. Use React for accessible HTML controls. Own the scene, resources and animation loop in Three.js. Keep the audio engine independent of React, Three.js and specific presets.
