@@ -11,11 +11,33 @@ try {
     console.log('Chromium', browser.version(), software ? 'SwiftShader' : 'headed', '1080 × 720, Auto')
     for (const query of ['', '?backend=webgl']) {
       const page = await browser.newPage({ viewport: { width: 1080, height: 720 } })
+      // Reproducible, silent input for the benchmark only. Exercise fast hits,
+      // sustained lows and treble without accessing the user's display.
+      await page.addInitScript(() => {
+        navigator.mediaDevices.getDisplayMedia = async () => {
+          const ctx = new AudioContext()
+          const sink = ctx.createMediaStreamDestination()
+          const source = ctx.createBufferSource()
+          source.buffer = ctx.createBuffer(1, ctx.sampleRate / 2, ctx.sampleRate)
+          const samples = source.buffer.getChannelData(0)
+          for (let i = 0; i < samples.length; i++) {
+            const t = i / ctx.sampleRate
+            samples[i] = 0.7 * Math.sin(2 * Math.PI * 48 * t) * Math.exp(-7 * t)
+              + 0.1 * Math.sin(2 * Math.PI * 750 * t)
+              + 0.16 * Math.sin(2 * Math.PI * 8000 * t) * Math.exp(-24 * (t % 0.125))
+          }
+          source.loop = true
+          source.connect(sink)
+          source.start()
+          return sink.stream
+        }
+      })
       await page.goto('http://127.0.0.1:4198/' + query)
       const canvas = page.locator('canvas[data-ready]')
       await canvas.waitFor()
-      await page.getByRole('button', { name: 'Play', exact: true }).click()
-      await page.getByRole('button', { name: 'Pause', exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Share system audio' }).click()
+      await page.getByRole('button', { name: 'Stop sharing system audio' }).waitFor()
+      await page.waitForFunction(() => document.querySelector('meter')!.value > 10)
       await page.waitForTimeout(6000)
       const result = await page.evaluate(() => new Promise(resolve => {
         const durations: number[] = []

@@ -17,7 +17,7 @@ export function report(
     `CPU submit ${cpu.toFixed(2)} ms`,
     rate ? `${rate} Hz   FFT ${shortSize(rate)} / ${longSize(rate)}   50% overlap` : 'Audio idle',
     `${v[M.blocks]} blocks × ${v[M.frames]} samples   FFTs ${v[M.shortFFTs]} / ${v[M.longFFTs]}`,
-    `Peak ${v[M.peak].toFixed(3)}   RMS ${v[M.rms].toFixed(3)}   Attack ${v[M.transient].toFixed(2)}`,
+    `Peak ${v[M.peak].toFixed(3)}   RMS ${v[M.rms].toFixed(3)}   Attack ${v[M.transient].toFixed(2)}   Punch ${v[M.punch].toFixed(2)}`,
     `Bass ${v[M.bass].toFixed(2)}   Mid ${v[M.mid].toFixed(2)}   High ${v[M.treble].toFixed(2)}`,
     `Onset block → submit (audio clock) ${onsetAge < 0 ? '–' : onsetAge.toFixed(1) + ' ms'}`,
   ].join('\n')

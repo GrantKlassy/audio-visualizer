@@ -26,6 +26,14 @@ export class Analysis {
   private sinceLong = 0
   private baseline = 0
   private lastHit = -1
+  private readonly dcPass: number
+  private readonly lowPass: number
+  private dc = 0
+  private low1 = 0
+  private low2 = 0
+  private lowPeak = 0
+  private lowBaseline = 0
+  private inputPeak = 0
   private settings: Envelope
 
   constructor(rate: number, settings = envelope) {
@@ -33,6 +41,8 @@ export class Analysis {
     this.ring = new Float32Array(longSize(rate))
     this.short = new Spectrum(shortSize(rate), rate)
     this.long = new Spectrum(this.ring.length, rate)
+    this.dcPass = 1 - Math.exp(-2 * Math.PI * 12 / rate)
+    this.lowPass = 1 - Math.exp(-2 * Math.PI * 165 / rate)
     this.settings = settings
   }
 
@@ -57,25 +67,50 @@ export class Analysis {
     return hit
   }
 
+  // Remove DC before windowing so it cannot bleed into the first bass bin.
+  // Follow attacks with two low-pass stages without waiting for the long FFT.
+  private filter(left: Float32Array, right: Float32Array, peak: number, dt: number) {
+    const { ring, dcPass, lowPass, values } = this
+    let dc = this.dc, a = this.low1, b = this.low2, low = 0
+    for (let i = 0; i < left.length; i++) {
+      const mono = (left[i] + right[i]) * 0.5
+      dc += dcPass * (mono - dc)
+      const sample = mono - dc
+      ring[this.index] = sample
+      this.index = (this.index + 1) & (ring.length - 1)
+      a += lowPass * (sample - a)
+      b += lowPass * (a - b)
+      low = Math.max(low, Math.abs(b))
+    }
+    this.dc = dc
+    this.low1 = a
+    this.low2 = b
+
+    // Bridge individual sub-bass cycles, then compare the rise to the
+    // recent bass level and the whole mix. A held note fires only once.
+    const decay = Math.exp(-dt / 0.045)
+    this.inputPeak = Math.max(peak, this.inputPeak * decay)
+    this.lowPeak = Math.max(low, this.lowPeak * decay)
+    const rise = low - Math.max(1.25 * this.lowBaseline, 0.24 * this.inputPeak)
+    this.lowBaseline += (this.lowPeak - this.lowBaseline) * (1 - decay)
+    const previous = values[M.punch]
+    const punch = Math.min(1, rise / (0.45 * this.inputPeak + 0.006))
+    values[M.punch] = Math.max(punch, previous * Math.exp(-dt / 0.07))
+    return previous < 0.4 && punch >= 0.4
+  }
+
   // Returns true for an urgent onset or a periodic snapshot. No allocation
   // or fixed render-quantum assumption in this path.
   process(left: Float32Array, right: Float32Array, time: number): boolean {
     const { ring, values, rate, energy, reference } = this
     let peak = 0, squares = 0, sumPower = 0
     const n = left.length
-    const start = this.index
     for (let i = 0; i < n; i++) {
       const l = left[i], r = right[i]
       const mono = (l + r) * 0.5
       peak = Math.max(peak, Math.abs(l), Math.abs(r))
       squares += l * l + r * r
       sumPower += mono * mono
-      ring[this.index] = mono
-      this.index = (this.index + 1) & (ring.length - 1)
-    }
-    // Preserve spectral information for strongly out-of-phase stereo.
-    if (sumPower < squares * 0.02) {
-      for (let i = 0; i < n; i++) ring[(start + i) & (ring.length - 1)] = left[i]
     }
     const dt = n / rate
     const rms = Math.sqrt(squares / (2 * n))
@@ -85,6 +120,8 @@ export class Analysis {
     values[M.blocks]++
     values[M.frames] = n
     const hit = this.onset(rms, peak, dt, time)
+    // Use one channel when the stereo mix would cancel the signal.
+    const punch = this.filter(left, sumPower < squares * 0.02 ? left : right, peak, dt)
     this.sinceShort += n
     this.sinceLong += n
     const hop = shortSize(rate) >> 1
@@ -99,7 +136,7 @@ export class Analysis {
     if (this.sinceLong >= ring.length / 2) {
       this.sinceLong %= ring.length / 2
       this.long.analyze(ring, this.index)
-      energy[M.bass] = this.long.band(25, 240)
+      energy[M.bass] = this.long.band(20, 240)
       values[M.longFFTs]++
     }
     energy[M.amplitude] = rms
@@ -110,9 +147,12 @@ export class Analysis {
       if (i === M.peak || i === M.rms) continue
       reference[i] = Math.max(energy[i], reference[i] * decay)
       const floor = Math.max(0.0015, reference[M.amplitude] * 0.055)
-      const target = energy[i] / (reference[i] + floor)
+      // Reference each band to the mix as well as its own recent maximum.
+      // This keeps bleed from driving a quiet band at full intensity.
+      const share = i === M.treble ? 0.22 : i === M.mid ? 0.42 : 0.55
+      const target = energy[i] / (Math.max(reference[i], reference[M.amplitude] * share) + floor)
       values[i] += (target - values[i]) * (target > values[i] ? attack : release)
     }
-    return hit || publish
+    return hit || punch || publish
   }
 }

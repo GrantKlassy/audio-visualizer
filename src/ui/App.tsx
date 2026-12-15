@@ -1,36 +1,38 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { AudioEngine, type Source } from '../audio/engine'
-import { isCapture } from '../audio/capture'
+import { AudioEngine } from '../audio/engine'
+import { canCapture } from '../audio/capture'
 import { createVeil } from '../graphics/veil'
 import { visualize, type Settings } from '../graphics/visualizer'
+import { Bands, bindMeters } from './Bands'
 import { Icon } from './Icons'
-import { Controls, Sources } from './Panels'
-import { Player } from './Player'
+import { Controls } from './Settings'
 import './style.css'
-
-type Panel = 'sources' | 'settings'
 
 export function App() {
   const [engine] = useState(() => new AudioEngine())
   const [settings] = useState<Settings>(() => ({ sensitivity: 1, quality: 'Auto' }))
-  const status = useSyncExternalStore(engine.subscribe, engine.getStatus)
-  const [volume, setVolume] = useState(0.68)
-  const [panel, setPanel] = useState<Panel>()
+  const { sharing, pending, error } = useSyncExternalStore(engine.subscribe, engine.getStatus)
+  const [panel, setPanel] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [full, setFull] = useState(false)
   const [failure, setFailure] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [notice, setNotice] = useState('')
   const canvas = useRef<HTMLCanvasElement>(null)
+  const bands = useRef<HTMLDivElement>(null)
+  const shareButton = useRef<HTMLButtonElement>(null)
   const stats = useRef<HTMLPreElement>(null)
-  const flash = useRef<HTMLDivElement>(null)
-  const file = useRef<HTMLInputElement>(null)
   const toolbar = useRef<HTMLDivElement>(null)
-  const active = isCapture(status.kind)
+  const active = sharing || pending
+  const available = canCapture()
   const canExpand = !!document.fullscreenEnabled
 
   useEffect(() => visualize(canvas.current!, engine, settings, createVeil, () => setFailure(true),
-    stats.current, flash.current, attempt > 0), [attempt, engine, settings])
+    stats.current, bindMeters(bands.current!), attempt > 0), [attempt, engine, settings])
+
+  useEffect(() => {
+    if (!active) setHidden(false)
+  }, [active])
 
   function fullscreen() {
     if (!canExpand) return
@@ -39,20 +41,15 @@ export function App() {
   }
 
   function conceal() {
-    setPanel(undefined)
+    setPanel(false)
     setHidden(wasHidden => !wasHidden)
   }
 
-  function select(kind: Source) {
+  function share() {
     setNotice('')
-    setPanel(undefined)
-    if (kind === 'file') file.current?.click()
-    else void engine.select(kind)
-  }
-
-  function adjust(value: number) {
-    setVolume(value)
-    engine.setVolume(value)
+    setPanel(false)
+    setHidden(false)
+    void engine.start()
   }
 
   useEffect(() => {
@@ -64,12 +61,14 @@ export function App() {
         setHidden(false)
         if (e.key === 'Escape') {
           toolbar.current?.querySelector<HTMLButtonElement>('button[aria-expanded=true]')?.focus()
-          setPanel(undefined)
+          setPanel(false)
         }
       }
-      if (e.key === ' ' && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement)) {
+      if (e.key === ' ' && !(e.target instanceof Element && e.target.closest('button, input, summary'))) {
         e.preventDefault()
-        void engine.toggle()
+        const status = engine.getStatus()
+        if (status.sharing || status.pending) engine.stop()
+        else shareButton.current?.click()
       }
       if (e.key.toLowerCase() === 'h') conceal()
       if (e.key.toLowerCase() === 'f') fullscreen()
@@ -78,7 +77,7 @@ export function App() {
       }
     }
     function away(e: Event) {
-      if (!toolbar.current?.contains(e.target as Node)) setPanel(undefined)
+      if (!toolbar.current?.contains(e.target as Node)) setPanel(false)
     }
     document.addEventListener('pointerdown', away)
     document.addEventListener('focusin', away)
@@ -97,48 +96,43 @@ export function App() {
     }
   }, [engine])
 
-  const error = notice || status.error
   return <main>
-    <canvas ref={canvas} key={attempt} aria-label="Audio-reactive particle sculpture" className={hidden ? 'immersive' : ''}
+    <canvas ref={canvas} key={attempt} className={hidden ? 'immersive' : ''}
+      aria-label="Bass moves the pink waves, mids shape the purple folds and highs light up the blue sparks."
       onClick={() => setHidden(false)} onDoubleClick={fullscreen}/>
-    <div className="flash" hidden ref={flash} />
-    <input type="file" accept="audio/*,.flac,.m4a,.wav,.ogg,.mp3" ref={file} hidden
-      onChange={e => {
-        const item = e.target.files?.[0]
-        if (item) void engine.select('file', item)
-        e.target.value = ''
-      }}/>
-    <div className="interface" hidden={hidden}>
-      <header>
-        <div className="brand"><img src={import.meta.env.BASE_URL + "mark.svg"} alt=""/>Aether</div>
-        <div className="tools" ref={toolbar}>
-          <button aria-expanded={panel === 'sources'} aria-controls="sources" className="source glass"
-            aria-label="Audio source" onClick={() => setPanel(panel === 'sources' ? undefined : 'sources')}>
-            <Icon name="sound" size={18}/><span>Audio source</span><span className="short">Source</span><Icon name="down" size={15}/>
-          </button>
-          {panel === 'sources' && <Sources select={select} engine={engine}/>}
-          <button className="tool glass" aria-label="Settings" title="Settings" aria-expanded={panel === 'settings'}
-            aria-controls="settings" onClick={() => setPanel(panel === 'settings' ? undefined : 'settings')}>
-            <Icon name="sliders" />
-          </button>
-          <Controls open={panel === 'settings'} engine={engine} settings={settings} volume={volume} adjust={adjust}/>
-          <button className="tool glass" aria-label="Hide controls" title="Hide controls (H) · Tap to show"
-            onClick={conceal}><Icon name="hide"/></button>
-          {canExpand && <button className="tool glass" aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}
-            title="Toggle fullscreen (F)" onClick={fullscreen}><Icon name={full ? 'exit' : 'full'} size={18} /></button>}
-        </div>
-      </header>
-      <Player engine={engine} volume={volume} adjust={adjust} />
-    </div>
-    {active && <button className="capture glass" onClick={engine.stop} aria-label="End capture">
-      <i />{status.pending ? 'Connecting' : status.title}<Icon name="stop" size={15}/>
-    </button>}
+    {active ? <button className={'capture glass' + (hidden ? ' compact' : '')}
+      onClick={engine.stop} aria-label={pending ? 'Cancel sharing request' : 'Stop sharing system audio'}
+      title={pending ? 'Cancel sharing request' : 'Stop sharing system audio (Space)'}>
+      <span className="status"><i />{pending ? 'Waiting for permission' : 'System audio'}</span>
+      <span><Icon name={pending ? 'close' : 'stop'} size={16}/>{pending ? 'Cancel' : 'Stop'}</span>
+    </button> : <div className="prompt" hidden={hidden || failure}>
+      <button className="share" ref={shareButton} onClick={share} disabled={!available || failure} aria-describedby="hint">
+        <Icon name="sound" size={22}/>Share system audio
+      </button>
+      <p id="hint" role={error ? 'alert' : 'status'}>{error || (!available
+        ? (window.isSecureContext ? 'System audio sharing is unavailable in this browser.' : 'Open over HTTPS to share system audio.')
+        : <>Choose <strong>Entire Screen</strong> and turn on <strong>system audio</strong>.</>)}</p>
+    </div>}
+    <header>
+      <Bands ref={bands} hidden={hidden} />
+      <div className="tools" ref={toolbar} hidden={hidden}>
+        <button className="tool glass" aria-label="Settings" title="Settings" aria-expanded={panel}
+          aria-controls="settings" onClick={() => setPanel(!panel)}>
+          <Icon name="sliders" />
+        </button>
+        <Controls open={panel} engine={engine} settings={settings}/>
+        <button className="tool glass" aria-label="Hide controls" title="Hide controls (H) · Tap to show"
+          onClick={conceal}><Icon name="hide"/></button>
+        {canExpand && <button className="tool glass" aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}
+          title="Toggle fullscreen (F)" onClick={fullscreen}><Icon name={full ? 'exit' : 'full'} size={18} /></button>}
+      </div>
+    </header>
     {failure && <div role="alert" className="failure glass">
       <p>Graphics interrupted. This visualizer needs WebGPU or WebGL2.</p>
       <button onClick={() => { setAttempt(attempt + 1); setFailure(false) }}>Retry with WebGL2</button>
     </div>}
-    {error && <div role="alert" className="notice glass">{error}
-      <button aria-label="Dismiss" onClick={() => { if (notice) setNotice(''); else engine.stop() }}><Icon name="close"/></button>
+    {notice && <div role="alert" className="notice glass">{notice}
+      <button aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close"/></button>
     </div>}
     {import.meta.env.DEV && <pre className="stats" ref={stats} hidden={!new URLSearchParams(location.search).has('stats')} />}
   </main>

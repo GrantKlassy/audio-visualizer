@@ -14,8 +14,7 @@ class FeatureProcessor extends AudioWorkletProcessor {
     if (channels.length) {
       const left = channels[0]
       if (this.dsp.process(left, channels[1] ?? left, currentTime + left.length / sampleRate)) {
-        // Structured clone copies just the fixed feature vector. Outputs stay
-        // zero-filled, including when the input is a live capture stream.
+        // Copy only the fixed feature vector.
         this.port.postMessage(this.dsp.values)
       }
     }
@@ -23,4 +22,4 @@ class FeatureProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('aether-analysis', FeatureProcessor)
+registerProcessor('audio-analysis', FeatureProcessor)

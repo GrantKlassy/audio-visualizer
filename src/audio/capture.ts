@@ -1,38 +1,36 @@
-export type Capture = 'microphone' | 'tab' | 'system'
-
-export function isCapture(kind: string): kind is Capture {
-  return kind === 'microphone' || kind === 'tab' || kind === 'system'
+export function canCapture() {
+  return window.isSecureContext
+    && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+    && typeof window.AudioContext === 'function'
+    && typeof window.AudioWorkletNode === 'function'
+    && 'audioWorklet' in AudioContext.prototype
 }
 
-export function canCapture(kind: Capture) {
-  if (!window.isSecureContext) return false
-  return typeof navigator.mediaDevices?.[kind === 'microphone' ? 'getUserMedia' : 'getDisplayMedia'] === 'function'
-}
-
-export function stopStream(stream: MediaStream) {
-  for (const track of stream.getTracks()) track.stop()
-}
-
-export async function capture(kind: Capture): Promise<MediaStream> {
-  if (!canCapture(kind)) throw new Error('Capture unavailable. Try a local file or the demo track.')
-  if (kind === 'microphone') {
-    return navigator.mediaDevices.getUserMedia({
-      audio: { autoGainControl: false, noiseSuppression: false, echoCancellation: false },
-    })
-  }
-
-  // These are chooser hints. Only the returned audio track proves support.
+export async function capture(): Promise<MediaStreamTrack> {
+  // Chooser hints cannot force the selection or guarantee an audio track.
   const options = {
-    video: { displaySurface: kind === 'tab' ? 'browser' : 'monitor' },
-    audio: { suppressLocalAudioPlayback: false } as MediaTrackConstraints,
-    systemAudio: kind === 'system' ? 'include' : 'exclude',
+    video: { displaySurface: 'monitor' },
+    audio: {
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+      suppressLocalAudioPlayback: false,
+    },
+    audioSelection: 'preferred',
+    systemAudio: 'include',
+    windowAudio: 'exclude',
     selfBrowserSurface: 'exclude',
-  }
+    surfaceSwitching: 'exclude',
+  } as const
   const stream = await navigator.mediaDevices.getDisplayMedia(options)
-  for (const track of stream.getVideoTracks()) track.stop()
-  if (!stream.getAudioTracks().some(track => track.readyState === 'live')) {
-    stopStream(stream)
-    throw new Error('No audio was shared. Enable “Share audio” if available, or choose a file.')
+  const surface = stream.getVideoTracks()[0]?.getSettings().displaySurface
+  const wrongSurface = surface && surface !== 'monitor'
+  const audio = stream.getAudioTracks().find(track => track.readyState === 'live')
+
+  // Display capture requires video. Discard it immediately, and keep only
+  // one live audio track for the engine to own after a successful request.
+  for (const track of stream.getTracks()) {
+    if (wrongSurface || track !== audio) track.stop()
   }
-  return stream
+  if (wrongSurface) throw new Error('Choose Entire Screen and turn on system audio.')
+  if (!audio) throw new Error('No audio was shared. Turn on system audio under Entire Screen. Some browsers and devices lack this option.')
+  return audio
 }

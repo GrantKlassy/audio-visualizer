@@ -13,7 +13,7 @@ export interface Settings {
 
 export function visualize(
   canvas: HTMLCanvasElement, audio: AudioEngine, settings: Settings, createPreset: () => Preset,
-  fail: () => void, stats: HTMLElement | null, flash: HTMLElement | null, fallback: boolean,
+  fail: () => void, stats: HTMLElement | null, showLevels: (metrics: Float32Array) => void, fallback: boolean,
 ) {
   const pacing = new FramePacing()
   const mobile = matchMedia('(pointer: coarse)').matches
@@ -25,7 +25,6 @@ export function visualize(
   let last = 0, lastReport = 0, lastOnset = 0, onsetAge = -1
   let quality: Quality | undefined
   let x = 0, y = 0
-  let lit = false
 
   const observer = new ResizeObserver(() => { resize = true })
   observer.observe(canvas)
@@ -76,11 +75,7 @@ export function visualize(
       if (!canvas.dataset.ready) {
         canvas.dataset.ready = 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL2'
       }
-      const pulse = audio.getStatus().kind === 'sync' && metrics[Metric.transient] > 0.35
-      if (pulse !== lit && flash) {
-        lit = pulse
-        flash.hidden = !lit
-      }
+      showLevels(metrics)
       if (import.meta.env.DEV && stats && !stats.hidden) {
         const onset = metrics[Metric.onsetTime]
         if (onset !== lastOnset) {

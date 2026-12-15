@@ -4,22 +4,29 @@ import { Spectrum } from '../src/audio/fft'
 import { Metric as M } from '../src/audio/metrics'
 import { Timeline } from '../src/audio/timeline'
 
-function tone(rate: number, frequency: number, amplitude = 0.5, anti = false) {
+function analyze(rate: number, signal: (time: number) => number, anti = false, size = 128) {
   const dsp = new Analysis(rate)
-  const left = new Float32Array(128)
-  const right = new Float32Array(128)
-  for (let i = 0; i < Math.ceil(rate * 0.4 / 128); i++) {
+  const left = new Float32Array(size)
+  const right = new Float32Array(size)
+  const frames: Float32Array[] = []
+  for (let i = 0; i < rate * 0.4; i += size) {
     for (let j = 0; j < left.length; j++) {
-      left[j] = amplitude * Math.sin((i * 128 + j) * frequency * Math.PI * 2 / rate)
+      left[j] = signal((i + j) / rate)
       right[j] = anti ? -left[j] : left[j]
     }
-    dsp.process(left, right, (i + 1) * 128 / rate)
+    if (dsp.process(left, right, (i + size) / rate)) frames.push(dsp.values.slice())
   }
-  return dsp.values
+  return frames
+}
+
+const sine = (t: number, hz: number) => Math.sin(t * hz * Math.PI * 2)
+
+function tone(rate: number, frequency: number, amplitude = 0.5, anti = false) {
+  return analyze(rate, t => amplitude * sine(t, frequency), anti).at(-1)!
 }
 
 test.each([44100, 48000, 96000])('band selectivity and levels at %i Hz', rate => {
-  for (const [hz, dominant] of [[72, M.bass], [990, M.mid], [8000, M.treble]]) {
+  for (const [hz, dominant] of [[26, M.bass], [72, M.bass], [990, M.mid], [8000, M.treble]]) {
     const values = tone(rate, hz)
     for (const index of [M.bass, M.mid, M.treble]) {
       if (index === dominant) expect(values[index]).toBeGreaterThan(0.8)
@@ -27,6 +34,41 @@ test.each([44100, 48000, 96000])('band selectivity and levels at %i Hz', rate =>
     }
     expect(values[M.amplitude]).toBeGreaterThan(0.8)
   }
+})
+
+test.each([[44100, 64], [48000, 128], [96000, 256]])(
+  'sub-bass hits before the long FFT and holds without retriggering at %i Hz in %i-frame blocks',
+  (rate, size) => {
+    const frames = analyze(rate, t => 0.6 * sine(t, 38), true, size)
+    const hit = frames.find(f => f[M.punch] > 0.8)!
+    expect(hit[M.time]).toBeLessThan(0.012)
+    expect(hit[M.longFFTs]).toBe(0)
+    const held = frames.filter(f => f[M.time] > 0.25)
+    expect(Math.min(...held.map(f => f[M.bass]))).toBeGreaterThan(0.85)
+    expect(Math.max(...held.map(f => f[M.punch]))).toBeLessThan(0.05)
+  },
+)
+
+test('quiet bands stay quiet under louder tones, including high attacks over a weak bassline', () => {
+  const lows = analyze(48000, t => 0.5 * sine(t, 46) + 0.03 * sine(t, 8000))
+  const highs = analyze(48000, t => 0.03 * sine(t, 46) + 0.5 * sine(t, 8000))
+  expect(lows.at(-1)![M.bass]).toBeGreaterThan(0.85)
+  expect(lows.at(-1)![M.treble]).toBeLessThan(0.2)
+  expect(highs.at(-1)![M.treble]).toBeGreaterThan(0.85)
+  expect(highs.at(-1)![M.bass]).toBeLessThan(0.2)
+  expect(Math.max(...highs.map(f => f[M.punch]))).toBe(0)
+  expect(analyze(48000, () => 0.5).at(-1)![M.bass]).toBeLessThan(0.03)
+})
+
+test('a second kick punches through a continuous high end after a short gap', () => {
+  const frames = analyze(48000, t => {
+    const kick = 0.7 * sine(t, 60) * Math.exp(-18 * (t % 0.2))
+    return kick + 0.14 * sine(t, 8400)
+  })
+  const before = frames.find(f => f[M.time] > 0.19)!
+  const second = frames.filter(f => f[M.time] > 0.2 && f[M.time] < 0.215)
+  expect(before[M.punch]).toBeLessThan(0.12)
+  expect(Math.max(...second.map(f => f[M.punch]))).toBeGreaterThan(0.8)
 })
 
 test('window power, circular wrap, RMS, peak and out-of-phase input', () => {
@@ -60,6 +102,21 @@ test('one-sample attacks publish immediately, before either transform', () => {
   expect(dsp.values[M.longFFTs]).toBe(400 * 128 / (longSize(48000) / 2))
 })
 
+test('a silent impulse fixture reaches the visual frame at the configured delay', () => {
+  const dsp = new Analysis(48000)
+  const queue = new Timeline()
+  const block = new Float32Array(128)
+  const delay = 0.2
+  for (let i = 0; i < 120; i++) {
+    block[127] = i === 29 ? 0.8 : 0
+    if (dsp.process(block, block, (i + 1) * block.length / 48000)) queue.push(dsp.values)
+  }
+  // The impulse ends at 80 ms. It should first light a frame at 280 ms.
+  expect(queue.sample(0.279 - delay)[M.transient]).toBe(0)
+  expect(queue.sample(0.280 - delay)[M.transient]).toBe(1)
+  expect(queue.sample(0.510 - delay)[M.transient]).toBeLessThan(0.05)
+})
+
 test('envelope settings change attack and release independently of onset', () => {
   const fast = new Analysis(48000, { attackMs: 1, releaseMs: 20 })
   const slow = new Analysis(48000, { attackMs: 50, releaseMs: 200 })
@@ -80,12 +137,17 @@ test('audio-time selection preserves attacks, wraps, avoids future and stale fra
   for (let i = 1; i <= 300; i++) {
     values[M.time] = i / 200
     values[M.transient] = i === 298 ? 1 : 0
+    values[M.punch] = i === 299 ? 0.75 : 0
     queue.push(values)
   }
   expect(queue.sample(1.202)[M.time]).toBeCloseTo(1.2)
   expect(queue.sample(1.4801)[M.transient]).toBe(0)
-  expect(queue.sample(1.5)[M.transient]).toBe(1)
-  expect(queue.sample(1.51)[M.transient]).toBe(0)
+  const frame = queue.sample(1.5)
+  expect(frame[M.transient]).toBe(1)
+  expect(frame[M.punch]).toBe(0.75)
+  const next = queue.sample(1.51)
+  expect(next[M.transient]).toBe(0)
+  expect(next[M.punch]).toBe(0)
   expect(queue.sample(1.8)[M.time]).toBe(0)
   queue.reset()
   expect(queue.sample(1.5)[M.time]).toBe(0)
