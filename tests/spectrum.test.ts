@@ -69,6 +69,14 @@ test('sharing clears the idle display and adjustable kick response leads the spe
   expect(history.data).toEqual(idle)
 })
 
+test('extending the idle scale leaves room beyond the treble instead of repeating the last bar', () => {
+  const history = new History()
+  const frame = new Float32Array(Metric.count)
+  history.update(frame, { ...defaults, maxHz: 32000, bars: 200 }, false)
+  expect(history.data[180]).toBeGreaterThan(0)
+  expect(history.data[199]).toBe(0)
+})
+
 test('the live row drops without peak markers while history advances at the selected speed', () => {
   const history = new History()
   const frame = new Float32Array(Metric.count)

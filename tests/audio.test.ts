@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
-import { Analysis, longSize } from '../src/audio/analysis'
+import { Analysis, envelope, longSize } from '../src/audio/analysis'
 import { Spectrum } from '../src/audio/fft'
-import { columns, frequencies, Metric as M } from '../src/audio/metrics'
+import { centerHz, columns, frequencies, Metric as M } from '../src/audio/metrics'
 import { Timeline } from '../src/audio/timeline'
 
 function analyze(rate: number, signal: (time: number) => number, anti = false, size = 128) {
@@ -34,6 +34,24 @@ test.each([44100, 48000, 96000])('log spectrum places tones under the labeled ba
     expect(bars[(column + 70) % columns]).toBeLessThan(0.08)
   }
   expect(tone(rate, 0).subarray(M.spectrum).every(value => value === 0)).toBe(true)
+})
+
+test.each([44100, 48000, 96000, 192000])('extended treble range respects the sample limit at %i Hz', rate => {
+  const dsp = new Analysis(rate)
+  const range = { minHz: 20000, maxHz: 96000 }
+  dsp.configure({ ...envelope, ...range })
+  const block = new Float32Array(128)
+  const toneHz = rate / 2 * 0.99
+  for (let i = 0; i < 32; i++) {
+    for (let j = 0; j < block.length; j++) block[j] = 0.5 * sine((i * block.length + j) / rate, toneHz)
+    dsp.process(block, block, (i + 1) * block.length / rate)
+  }
+  const bars = dsp.values.subarray(M.spectrum)
+  const target = Math.floor(columns * Math.log(toneHz / range.minHz) / Math.log(range.maxHz / range.minHz))
+  expect(bars[target]).toBeGreaterThan(0.8)
+  for (let i = 0; i < columns; i++) {
+    if (centerHz(i, range) >= rate / 2) expect(bars[i]).toBe(0)
+  }
 })
 
 test('a 1 ms release starts on the first silent block even with bass still in the FFT window', () => {

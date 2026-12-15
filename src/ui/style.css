@@ -143,6 +143,7 @@ canvas[data-exploring] ~ .navigation::before {
 }
 #settings .slider + h2 { border-top: 1px solid #384038; margin-top: 10px; padding-top: 18px; }
 #settings button { width: 100%; margin-top: 10px; font-size: 13px; }
+.frequency-hint { margin: 8px 0 12px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .slider { display: grid; grid-template-columns: 1fr auto; align-items: center; }
 .slider + .slider { margin-top: 4px; }
 .slider span { color: var(--lime); width: 10ch; }

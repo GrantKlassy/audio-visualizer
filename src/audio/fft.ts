@@ -68,6 +68,8 @@ export class Spectrum {
   level(centerHz: number) {
     const { re, im, hz } = this
     const center = centerHz / hz
+    // A band beyond Nyquist must not pick up the last bins through its overlap.
+    if (center >= re.length / 2) return 0
     const width = Math.max(1.35, center * 0.04)
     const end = Math.min(re.length / 2, Math.ceil(center + width))
     let sum = 0

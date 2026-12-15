@@ -72,8 +72,10 @@ export function Controls({ engine, display, onDisplay, open }: {
       change={bars => onDisplay({ ...display, bars })} />
     <Slider name="Min frequency" value={display.minHz} min={5} max={display.maxHz - 1} unit=" Hz"
       change={minHz => onDisplay({ ...display, minHz })} />
-    <Slider name="Max frequency" value={display.maxHz} min={display.minHz + 1} max={20000} unit=" Hz"
+    <Slider name="Max frequency" value={display.maxHz} min={display.minHz + 1} max={96000} unit=" Hz"
       change={maxHz => onDisplay({ ...display, maxHz })} />
+    {display.bars > 1 && engine.rate > 0 && display.maxHz > engine.rate / 2 &&
+      <p className="frequency-hint">Bars above {engine.rate / 2000} kHz stay empty.</p>}
     <Slider name="Bar gap" value={display.barGap} min={0} max={50}
       change={barGap => onDisplay({ ...display, barGap })} />
     <Slider name="3D history speed" value={display.historySpeed} min={25} max={200}

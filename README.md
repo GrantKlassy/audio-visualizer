@@ -45,9 +45,11 @@ Drag a slider or type a number. **Reset defaults** restores the values below. Gr
 | Release | 20 ms | Sets how quickly levels fall, from 1–400 ms |
 | Bass punch | 100% | Scales the immediate kick response from 0–200%. Set to zero for spectral levels alone |
 | Bars | 96 | Choose 2–200 spectrum bars or 1 for a whole-mix stereo RMS volume meter |
-| Min and max frequency | 10–20,000 Hz | Choose any ordered endpoints between 5 and 20,000 Hz. The scale follows the selection |
+| Min and max frequency | 10–20,000 Hz | Choose any ordered endpoints between 5 and 96,000 Hz. The scale follows the selection |
 | Bar gap | 14% | Adjust spacing from 0–50% of each bar slot |
 | 3D history speed | 100% | Adjust the rate of new rows from 25–200% |
+
+Try **32,000 Hz** for the maximum if treble runs into the right edge. The analyzer can measure frequencies up to half the audio sample rate. With a 48 kHz input, bars above 24 kHz stay empty and leave room to see the high end fall away.
 
 Frequency and bar count changes clear the old 3D rows so each column keeps a consistent meaning. In single-bar mode the meter uses the absolute RMS envelope and sensitivity. The small Bass, Mids and Highs meters always cover their original ranges.
 

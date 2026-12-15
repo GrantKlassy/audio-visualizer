@@ -27,14 +27,17 @@ export class History {
     for (let i = 0; i < bars; i++) {
       const hz = this.minHz * (this.maxHz / this.minHz) ** ((i + 0.5) / bars)
       const fraction = Math.log(hz / frequencies.minHz) / Math.log(frequencies.maxHz / frequencies.minHz)
-      const pos = Math.max(0, Math.min(1, fraction)) * (face.length - 1)
+      // Fade out the final idle slot when the scale extends past the pattern.
+      const slot = Math.max(0, fraction) * (face.length - 1)
+      const pos = Math.min(slot, face.length - 1)
+      const fade = bars === 1 ? 1 : Math.max(0, 1 - (slot - pos))
       const lo = Math.floor(pos)
       const level = bars === 1 ? 20 : face[lo] + (face[Math.ceil(pos)] - face[lo]) * (pos - lo)
       for (let r = 0; r < rows; r++) {
         const x = pos + 4 * Math.sin(r * 0.23)
         const wave = Math.sin(x * 0.43 + r * 0.22) + Math.cos(x * 0.77 - r * 0.27)
         const blend = Math.min(1, r / 10)
-        this.data[r * columns + i] = Math.round(level * (1 - blend) + (13 + wave * 6) * blend)
+        this.data[r * columns + i] = Math.round((level * (1 - blend) + (13 + wave * 6) * blend) * fade)
       }
     }
   }
