@@ -4,11 +4,12 @@ import { softwareArgs } from '../playwright.config.ts'
 
 // Opt-in benchmark of the production artifact. No instrumentation in the app.
 const software = process.argv.includes('--software')
+const depth = process.argv.includes('--3d')
 const server = await preview({ preview: { port: 4198, strictPort: true, host: '127.0.0.1' } })
 try {
   const browser = await chromium.launch(software ? { args: softwareArgs } : { headless: false })
   try {
-    console.log('Chromium', browser.version(), software ? 'SwiftShader' : 'headed', '1080 × 720, Auto')
+    console.log('Chromium', browser.version(), software ? 'SwiftShader' : 'headed', '1080 × 720, Auto', depth ? '3D' : 'front')
     for (const query of ['', '?backend=webgl']) {
       const page = await browser.newPage({ viewport: { width: 1080, height: 720 } })
       // Reproducible, silent input for the benchmark only. Exercise fast hits,
@@ -38,6 +39,11 @@ try {
       await page.getByRole('button', { name: 'Share system audio' }).click()
       await page.getByRole('button', { name: 'Stop sharing system audio' }).waitFor()
       await page.waitForFunction(() => document.querySelector('meter')!.value > 10)
+      if (depth) {
+        await page.mouse.move(540, 360)
+        await page.mouse.wheel(0, -200)
+        await page.locator('canvas[data-exploring]').waitFor()
+      }
       await page.waitForTimeout(6000)
       const result = await page.evaluate(() => new Promise(resolve => {
         const durations: number[] = []

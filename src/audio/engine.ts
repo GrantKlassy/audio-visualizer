@@ -29,7 +29,6 @@ export class AudioEngine {
   private analyzer?: AudioWorkletNode
   private status = initial
   private listeners = new Set<() => void>()
-  private offset = 0
   private settings = envelope
   private visible = true
 
@@ -48,16 +47,12 @@ export class AudioEngine {
   get clock() { return this.ctx?.currentTime ?? 0 }
 
   sample() {
-    return this.timeline.sample(this.clock - this.offset)
+    return this.timeline.sample(this.clock)
   }
 
   setEnvelope(value: Envelope) {
     this.settings = value
     this.analyzer?.port.postMessage(value)
-  }
-
-  setOffset(ms: number) {
-    this.offset = Math.min(200, Math.max(0, ms)) / 1000
   }
 
   start = async () => {

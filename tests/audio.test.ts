@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { Analysis, longSize } from '../src/audio/analysis'
 import { Spectrum } from '../src/audio/fft'
-import { Metric as M } from '../src/audio/metrics'
+import { columns, Metric as M } from '../src/audio/metrics'
 import { Timeline } from '../src/audio/timeline'
 
 function analyze(rate: number, signal: (time: number) => number, anti = false, size = 128) {
@@ -24,6 +24,17 @@ const sine = (t: number, hz: number) => Math.sin(t * hz * Math.PI * 2)
 function tone(rate: number, frequency: number, amplitude = 0.5, anti = false) {
   return analyze(rate, t => amplitude * sine(t, frequency), anti).at(-1)!
 }
+
+test.each([44100, 48000, 96000])('log spectrum places tones under the labeled bars at %i Hz', rate => {
+  for (const [hz, column] of [[50, 4], [125, 11], [250, 16], [500, 21], [1000, 26], [8000, 41], [16000, 46]]) {
+    const bars = tone(rate, hz).subarray(M.spectrum)
+    expect(bars.length).toBe(columns)
+    expect(bars[column]).toBeGreaterThan(0.7)
+    expect(Math.abs(bars.indexOf(Math.max(...bars)) - column)).toBeLessThanOrEqual(1)
+    expect(bars[(column + 20) % columns]).toBeLessThan(0.08)
+  }
+  expect(tone(rate, 0).subarray(M.spectrum).every(value => value === 0)).toBe(true)
+})
 
 test.each([44100, 48000, 96000])('band selectivity and levels at %i Hz', rate => {
   for (const [hz, dominant] of [[26, M.bass], [72, M.bass], [990, M.mid], [8000, M.treble]]) {
@@ -102,19 +113,17 @@ test('one-sample attacks publish immediately, before either transform', () => {
   expect(dsp.values[M.longFFTs]).toBe(400 * 128 / (longSize(48000) / 2))
 })
 
-test('a silent impulse fixture reaches the visual frame at the configured delay', () => {
+test('a detected impulse is available at its timestamp with no extra delay', () => {
   const dsp = new Analysis(48000)
   const queue = new Timeline()
   const block = new Float32Array(128)
-  const delay = 0.2
   for (let i = 0; i < 120; i++) {
     block[127] = i === 29 ? 0.8 : 0
     if (dsp.process(block, block, (i + 1) * block.length / 48000)) queue.push(dsp.values)
   }
-  // The impulse ends at 80 ms. It should first light a frame at 280 ms.
-  expect(queue.sample(0.279 - delay)[M.transient]).toBe(0)
-  expect(queue.sample(0.280 - delay)[M.transient]).toBe(1)
-  expect(queue.sample(0.510 - delay)[M.transient]).toBeLessThan(0.05)
+  expect(queue.sample(0.079)[M.transient]).toBe(0)
+  expect(queue.sample(0.080)[M.transient]).toBe(1)
+  expect(queue.sample(0.310)[M.transient]).toBeLessThan(0.05)
 })
 
 test('envelope settings change attack and release independently of onset', () => {

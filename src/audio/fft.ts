@@ -62,4 +62,19 @@ export class Spectrum {
     }
     return Math.sqrt(sum * 16 / 3) / re.length
   }
+
+  // Overlap the logarithmic bands. At the bottom of the spectrum the
+  // adjacent centers are closer together than the FFT bins.
+  level(centerHz: number) {
+    const { re, im, hz } = this
+    const center = centerHz / hz
+    const width = Math.max(1.35, center * 0.17)
+    const end = Math.min(re.length / 2, Math.ceil(center + width))
+    let sum = 0
+    for (let i = Math.max(1, Math.ceil(center - width)); i < end; i++) {
+      const weight = 1 - Math.abs(i - center) / width
+      sum += (re[i] * re[i] + im[i] * im[i]) * weight * weight
+    }
+    return Math.sqrt(sum * 16 / 3) / re.length
+  }
 }

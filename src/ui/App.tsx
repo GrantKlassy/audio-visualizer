@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AudioEngine } from '../audio/engine'
 import { canCapture } from '../audio/capture'
-import { createVeil } from '../graphics/veil'
+import { createSpectrum } from '../graphics/spectrum'
+import { View } from '../graphics/view'
 import { visualize, type Settings } from '../graphics/visualizer'
 import { Bands, bindMeters } from './Bands'
 import { Icon } from './Icons'
@@ -10,7 +11,7 @@ import './style.css'
 
 export function App() {
   const [engine] = useState(() => new AudioEngine())
-  const [settings] = useState<Settings>(() => ({ sensitivity: 1, quality: 'Auto' }))
+  const [settings] = useState<Settings>(() => ({ sensitivity: 1, view: new View() }))
   const { sharing, pending, error } = useSyncExternalStore(engine.subscribe, engine.getStatus)
   const [panel, setPanel] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -27,7 +28,7 @@ export function App() {
   const available = canCapture()
   const canExpand = !!document.fullscreenEnabled
 
-  useEffect(() => visualize(canvas.current!, engine, settings, createVeil, () => setFailure(true),
+  useEffect(() => visualize(canvas.current!, engine, settings, createSpectrum, () => setFailure(true),
     stats.current, bindMeters(bands.current!), attempt > 0), [attempt, engine, settings])
 
   useEffect(() => {
@@ -98,15 +99,36 @@ export function App() {
 
   return <main>
     <canvas ref={canvas} key={attempt} className={hidden ? 'immersive' : ''}
-      aria-label="Bass moves the pink waves, mids shape the purple folds and highs light up the blue sparks."
+      aria-label="Frequency spectrum from bass on the left to treble on the right. Drag or use arrow keys to pan, plus and minus to zoom, zero to reset."
       onClick={() => setHidden(false)} onDoubleClick={fullscreen}/>
-    {active ? <button className={'capture glass' + (hidden ? ' compact' : '')}
+    <div className="scale" hidden={hidden} aria-hidden="true">
+      {['31', '63', '125', '250', '500', '1K', '2K', '4K', '8K', '16K'].map(hz => <span key={hz}>{hz}</span>)}
+      <small>Hz</small>
+    </div>
+    <div className="navigation" hidden={hidden}>
+      <div className="tips">
+        <span><Icon name="move" size={16}/>Drag to pan</span>
+        <span><Icon name="scroll" size={16}/><b>Scroll</b><b>Pinch</b> to zoom</span>
+      </div>
+      <div role="group" aria-label="View controls" className="tools">
+        <button className="tool" aria-label="Zoom out" title="Zoom out (−)" onClick={() => settings.view.scale(1 / 1.25)}>
+          <Icon name="minus" />
+        </button>
+        <button className="tool" aria-label="Reset view" title="Reset view (0)" onClick={() => settings.view.reset()}>
+          <Icon name="reset" />
+        </button>
+        <button className="tool" aria-label="Zoom in" title="Zoom in (+)" onClick={() => settings.view.scale(1.25)}>
+          <Icon name="plus" />
+        </button>
+      </div>
+    </div>
+    {active ? <button className={'capture' + (hidden ? ' compact' : '')}
       onClick={engine.stop} aria-label={pending ? 'Cancel sharing request' : 'Stop sharing system audio'}
       title={pending ? 'Cancel sharing request' : 'Stop sharing system audio (Space)'}>
       <span className="status"><i />{pending ? 'Waiting for permission' : 'System audio'}</span>
       <span><Icon name={pending ? 'close' : 'stop'} size={16}/>{pending ? 'Cancel' : 'Stop'}</span>
     </button> : <div className="prompt" hidden={hidden || failure}>
-      <button className="share" ref={shareButton} onClick={share} disabled={!available || failure} aria-describedby="hint">
+      <button className="share" aria-label="Share system audio" ref={shareButton} onClick={share} disabled={!available || failure} aria-describedby="hint">
         <Icon name="sound" size={22}/>Share system audio
       </button>
       <p id="hint" role={error ? 'alert' : 'status'}>{error || (!available
@@ -116,22 +138,22 @@ export function App() {
     <header>
       <Bands ref={bands} hidden={hidden} />
       <div className="tools" ref={toolbar} hidden={hidden}>
-        <button className="tool glass" aria-label="Settings" title="Settings" aria-expanded={panel}
+        <button className="tool" aria-label="Settings" title="Settings" aria-expanded={panel}
           aria-controls="settings" onClick={() => setPanel(!panel)}>
           <Icon name="sliders" />
         </button>
         <Controls open={panel} engine={engine} settings={settings}/>
-        <button className="tool glass" aria-label="Hide controls" title="Hide controls (H) · Tap to show"
+        <button className="tool" aria-label="Hide controls" title="Hide controls (H) · Tap to show"
           onClick={conceal}><Icon name="hide"/></button>
-        {canExpand && <button className="tool glass" aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}
+        {canExpand && <button className="tool" aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}
           title="Toggle fullscreen (F)" onClick={fullscreen}><Icon name={full ? 'exit' : 'full'} size={18} /></button>}
       </div>
     </header>
-    {failure && <div role="alert" className="failure glass">
+    {failure && <div role="alert" className="failure panel">
       <p>Graphics interrupted. This visualizer needs WebGPU or WebGL2.</p>
       <button onClick={() => { setAttempt(attempt + 1); setFailure(false) }}>Retry with WebGL2</button>
     </div>}
-    {notice && <div role="alert" className="notice glass">{notice}
+    {notice && <div role="alert" className="notice panel">{notice}
       <button aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close"/></button>
     </div>}
     {import.meta.env.DEV && <pre className="stats" ref={stats} hidden={!new URLSearchParams(location.search).has('stats')} />}

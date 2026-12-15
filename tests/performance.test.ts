@@ -15,12 +15,12 @@ test('adapt to sustained misses, then require longer stability before recovery',
   expect(pacing.budget).toBe(initial)
 })
 
-test('manual quality stays fixed and mobile starts with a smaller budget', () => {
-  const pacing = new FramePacing()
-  const desktop = pacing.budget
-  pacing.configure('Auto', true)
-  expect(pacing.budget.pixels).toBeLessThan(desktop.pixels)
-  pacing.configure('High', true)
-  for (let i = 0; i < 300; i++) pacing.frame(30)
-  expect(pacing.budget).toBe(desktop)
+test('mobile automatically scales down and recovers within a smaller budget', () => {
+  const pacing = new FramePacing(true)
+  const mobile = pacing.budget
+  expect(mobile.pixels).toBeLessThan(new FramePacing().budget.pixels)
+  for (let i = 0; i < 90; i++) pacing.frame(30)
+  expect(pacing.budget.pixels).toBeLessThan(mobile.pixels)
+  for (let i = 0; i < 900; i++) pacing.frame(1000 / 60)
+  expect(pacing.budget).toBe(mobile)
 })

@@ -2,12 +2,13 @@ import type { WebGPURenderer } from 'three/webgpu'
 import type { AudioEngine } from '../audio/engine'
 import { Metric } from '../audio/metrics'
 import { report } from './diagnostics'
-import { FramePacing, type Quality } from './performance'
+import { FramePacing } from './performance'
 import type { Preset } from './preset'
+import { bindView, type View } from './view'
 import { createRenderer } from './renderer'
 
 export interface Settings {
-  quality: Quality
+  view: View
   sensitivity: number
 }
 
@@ -15,16 +16,14 @@ export function visualize(
   canvas: HTMLCanvasElement, audio: AudioEngine, settings: Settings, createPreset: () => Preset,
   fail: () => void, stats: HTMLElement | null, showLevels: (metrics: Float32Array) => void, fallback: boolean,
 ) {
-  const pacing = new FramePacing()
-  const mobile = matchMedia('(pointer: coarse)').matches
+  const pacing = new FramePacing(matchMedia('(pointer: coarse)').matches)
   const query = new URLSearchParams(location.search)
   const forceGL = fallback || query.get('backend') === 'webgl'
   let renderer: WebGPURenderer | undefined
   let preset: Preset | undefined
   let disposed = false, failed = false, resize = true
   let last = 0, lastReport = 0, lastOnset = 0, onsetAge = -1
-  let quality: Quality | undefined
-  let x = 0, y = 0
+  let exploring = false
 
   const observer = new ResizeObserver(() => { resize = true })
   observer.observe(canvas)
@@ -32,13 +31,7 @@ export function visualize(
     last = 0
     pacing.reset()
   }
-  const point = (event: PointerEvent) => {
-    x = event.clientX / window.innerWidth * 2 - 1
-    y = event.clientY / window.innerHeight * 2 - 1
-  }
-  const center = () => { x = y = 0 }
-  canvas.addEventListener('pointermove', point)
-  canvas.addEventListener('pointerleave', center)
+  const unbindView = bindView(canvas, settings.view)
   document.addEventListener('visibilitychange', reset)
 
   function fit(gpu: WebGPURenderer, scene: Preset) {
@@ -63,15 +56,16 @@ export function visualize(
       const start = import.meta.env.DEV ? performance.now() : 0
       const ms = last ? now - last : 0
       last = now
-      if (quality !== settings.quality) {
-        quality = settings.quality
-        pacing.configure(quality, mobile)
-        resize = true
-      }
       if (pacing.frame(ms) || resize) fit(renderer, preset)
       const metrics = audio.sample()
-      preset.update(Math.min(ms / 1000, 0.08), metrics, settings.sensitivity, x, y)
-      renderer.render(preset.scene, preset.camera)
+      const { view, sensitivity } = settings
+      const moved = view.x !== 0 || view.y !== 0 || Math.abs(view.zoom - 1) > 0.001
+      if (exploring !== moved) {
+        exploring = moved
+        canvas.toggleAttribute('data-exploring', moved)
+      }
+      const render = preset.update(Math.min(ms / 1000, 0.08), metrics, sensitivity, view, audio.getStatus().sharing)
+      if (render) renderer.render(preset.scene, preset.camera)
       if (!canvas.dataset.ready) {
         canvas.dataset.ready = 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL2'
       }
@@ -104,8 +98,7 @@ export function visualize(
   return () => {
     disposed = true
     observer.disconnect()
-    canvas.removeEventListener('pointermove', point)
-    canvas.removeEventListener('pointerleave', center)
+    unbindView()
     document.removeEventListener('visibilitychange', reset)
     void renderer?.setAnimationLoop(null)
     preset?.dispose()

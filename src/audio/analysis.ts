@@ -1,5 +1,5 @@
 import { Spectrum } from './fft'
-import { Metric as M } from './metrics'
+import { centerHz, columns, Metric as M } from './metrics'
 
 export const fftScale = (rate: number) => rate > 64000 ? 2 : 1
 export const shortSize = (rate: number) => 512 * fftScale(rate)
@@ -11,6 +11,12 @@ export interface Envelope {
 }
 
 export const envelope: Envelope = { attackMs: 4, releaseMs: 95 }
+
+// The longer transform resolves the first four octaves. Keep the faster
+// transform for upper mids and highs so short hits stay distinct.
+const split = 20
+const centers = Float32Array.from({ length: columns }, (_, i) => centerHz(i))
+const tilt = Float32Array.from(centers, hz => 1.35 * Math.max(1, hz / 160) ** 0.32)
 
 // Stateful DSP only. No dependency on the worklet global scope or the UI.
 export class Analysis {
@@ -131,12 +137,14 @@ export class Analysis {
       this.short.analyze(ring, this.index)
       energy[M.mid] = this.short.band(240, 4000)
       energy[M.treble] = this.short.band(4000, 18000)
+      for (let i = split; i < columns; i++) energy[M.spectrum + i] = this.short.level(centers[i])
       values[M.shortFFTs]++
     }
     if (this.sinceLong >= ring.length / 2) {
       this.sinceLong %= ring.length / 2
       this.long.analyze(ring, this.index)
       energy[M.bass] = this.long.band(20, 240)
+      for (let i = 0; i < split; i++) energy[M.spectrum + i] = this.long.level(centers[i])
       values[M.longFFTs]++
     }
     energy[M.amplitude] = rms
@@ -152,6 +160,14 @@ export class Analysis {
       const share = i === M.treble ? 0.22 : i === M.mid ? 0.42 : 0.55
       const target = energy[i] / (Math.max(reference[i], reference[M.amplitude] * share) + floor)
       values[i] += (target - values[i]) * (target > values[i] ? attack : release)
+    }
+    // Share a reference across columns so weak frequencies stay weak.
+    const gain = 1 / Math.max(0.003, reference[M.amplitude])
+    for (let i = 0; i < columns; i++) {
+      const index = M.spectrum + i
+      const level = Math.max(0, energy[index] - 0.00008)
+      const target = Math.min(1, Math.sqrt(level * gain * tilt[i]))
+      values[index] += (target - values[index]) * (target > values[index] ? attack : release)
     }
     return hit || punch || publish
   }

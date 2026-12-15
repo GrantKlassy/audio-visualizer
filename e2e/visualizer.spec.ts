@@ -94,6 +94,10 @@ test('WebGPU separates system bass from highs with no output or off-site request
   await expect.poll(() => page.evaluate(i => window.features?.[i], Metric.punch)).toBeLessThan(0.1)
   expect(await page.evaluate(() => window.workletUrl)).toMatch(/audio-visualizer\/assets\/analysis\.worklet-.*\.js/)
   expect(urls.every(url => url.startsWith('blob:') || url.startsWith('http://127.0.0.1:4197/'))).toBe(true)
+  await button(page, 'Zoom in').click()
+  await expect(page.locator('canvas')).toHaveAttribute('data-exploring', '')
+  await expect.poll(() => level(page, 'Highs')).toBeGreaterThan(15)
+  await expect(page.getByRole('alert')).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
@@ -115,46 +119,66 @@ test('WebGL2 keeps Stop available when hidden, cleans up and handles external te
   expect(await page.evaluate(() => window.stream.active)).toBe(false)
 })
 
-test('bass lights the left side and treble lights the right, then both return to idle', async ({ page }) => {
-  // Freeze only the sculpture's drift. The audio clock and worklet run normally.
-  await page.addInitScript(() => {
-    const frame = window.requestAnimationFrame.bind(window)
-    window.requestAnimationFrame = callback => frame(() => callback(1000))
-  })
+test('the live bars follow low and high tones, then restore the idle display', async ({ page }) => {
   await load(page)
-  const compare = await page.evaluateHandle(() => {
+  const measure = await page.evaluateHandle(() => {
     const canvas = document.querySelector('canvas')!
     const ctx = new OffscreenCanvas(240, 160).getContext('2d')!
-    let idle: ImageData
     return () => new Promise<number[]>(resolve => requestAnimationFrame(() => {
       ctx.drawImage(canvas, 0, 0, 240, 160)
       const pixels = ctx.getImageData(0, 0, 240, 160)
-      idle ??= pixels
-      const change = [0, 0]
-      for (let i = 0; i < pixels.data.length; i++) {
+      const lit = [0, 0]
+      for (let i = 0; i < pixels.data.length; i += 4) {
         const side = i % (240 * 4) < 120 * 4 ? 0 : 1
-        change[side] += Math.abs(pixels.data[i] - idle.data[i])
+        if (pixels.data[i] > 100 || pixels.data[i + 1] > 100) lit[side]++
       }
-      resolve(change)
+      resolve(lit)
     }))
   })
-  await compare.evaluate(read => read())
+  const image = () => page.screenshot({ clip: { x: 60, y: 140, width: 820, height: 300 } })
+  const idle = await image()
   await share(page).click()
   await expect.poll(() => level(page, 'Bass')).toBeGreaterThan(15)
   await expect.poll(async () => {
-    const [left, right] = await compare.evaluate(read => read())
-    return left / Math.max(1, right)
-  }).toBeGreaterThan(2)
+    const [left, right] = await measure.evaluate(read => read())
+    return left - 2 * right
+  }).toBeGreaterThan(200)
   await page.evaluate(() => { window.tone.frequency.value = 8000 })
   await expect.poll(() => level(page, 'Highs')).toBeGreaterThan(15)
-  await expect.poll(() => level(page, 'Bass')).toBe(0)
   await expect.poll(async () => {
-    const [left, right] = await compare.evaluate(read => read())
-    return right / Math.max(1, left)
-  }).toBeGreaterThan(2)
+    const [left, right] = await measure.evaluate(read => read())
+    return right - 2 * left
+  }).toBeGreaterThan(200)
   await stop(page).click()
-  await expect.poll(() => level(page, 'Highs')).toBe(0)
-  await expect.poll(() => compare.evaluate(read => read())).toEqual([0, 0])
+  await expect.poll(async () => (await image()).equals(idle)).toBe(true)
+})
+
+test('wheel, drag, keyboard and reset expose and restore the 3D spectrum', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await load(page)
+  const canvas = page.locator('canvas')
+  const image = () => page.screenshot({ clip: { x: 160, y: 140, width: 600, height: 300 } })
+  const front = await image()
+  await page.mouse.move(470, 315)
+  await page.mouse.wheel(0, -240)
+  await expect(canvas).toHaveAttribute('data-exploring', '')
+  const zoomed = await image()
+  expect(zoomed.equals(front)).toBe(false)
+  await page.mouse.down()
+  await page.mouse.move(260, 240, { steps: 4 })
+  await page.mouse.up()
+  expect((await image()).equals(zoomed)).toBe(false)
+  await button(page, 'Reset view').click()
+  await expect(canvas).not.toHaveAttribute('data-exploring')
+  expect((await image()).equals(front)).toBe(true)
+  await page.keyboard.press('ArrowRight')
+  await expect(canvas).toHaveAttribute('data-exploring', '')
+  await page.keyboard.press('0')
+  await expect(canvas).not.toHaveAttribute('data-exploring')
+  await page.keyboard.press('-')
+  await expect(canvas).toHaveAttribute('data-exploring', '')
+  await page.keyboard.press('=')
+  await expect(canvas).not.toHaveAttribute('data-exploring')
 })
 
 test('denial, missing audio and wrong surfaces release tracks and allow retry', async ({ page }) => {
@@ -241,19 +265,28 @@ test.describe('touch layout', () => {
     const canvas = page.locator('canvas')
     const first = await canvas.elementHandle()
     await button(page, 'Settings').tap()
-    await button(page, 'Eco').tap()
-    await expect(canvas).toHaveAttribute('width', '375')
+    await expect(page.getByRole('slider')).toHaveCount(3)
+    await expect(page.getByText('Graphics quality')).toHaveCount(0)
+    await expect(page.getByText('Visual delay')).toHaveCount(0)
     await page.getByRole('slider', { name: 'Sensitivity' }).fill('152')
-    const delay = page.getByRole('slider', { name: 'Visual delay' })
-    await expect(delay).toHaveAttribute('min', '0')
-    await delay.fill('44')
-    await page.getByText('Audio response').tap()
+    await page.getByRole('slider', { name: 'Attack' }).fill('2')
     await page.getByRole('slider', { name: 'Release' }).fill('160')
     await page.keyboard.press('Escape')
+    const touch = await page.context().newCDPSession(page)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [
+      { x: 140, y: 360, id: 1 }, { x: 220, y: 360, id: 2 },
+    ] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [
+      { x: 90, y: 360, id: 1 }, { x: 270, y: 360, id: 2 },
+    ] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(canvas).toHaveAttribute('data-exploring', '')
+    await button(page, 'Reset view').tap()
+    await expect(canvas).not.toHaveAttribute('data-exploring')
     await share(page).tap()
     await expect(stop(page)).toBeVisible()
     await page.setViewportSize({ width: 640, height: 320 })
-    await expect(canvas).toHaveAttribute('height', '320')
+    await expect.poll(() => canvas.evaluate(e => e.clientHeight)).toBe(320)
     expect(await first?.evaluate(e => e.isConnected)).toBe(true)
     await button(page, 'Settings').tap()
     await stop(page).tap({ trial: true })
