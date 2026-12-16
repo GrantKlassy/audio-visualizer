@@ -1,5 +1,5 @@
 import type { WebGPURenderer } from 'three/webgpu'
-import type { AudioFrame, Features } from '../audio/metrics'
+import type { AudioFrame } from '../audio/metrics'
 import { diagnostics } from './diagnostics'
 import { FramePacing } from './performance'
 import type { Preset, PresetFactory } from './preset'
@@ -9,7 +9,6 @@ import { createRenderer } from './renderer'
 interface Options {
   view: View
   sample: () => AudioFrame
-  showLevels: (features: Features) => void
   fail: () => void
   stats: HTMLElement | null
   fallback: boolean
@@ -18,7 +17,7 @@ interface Options {
 // One canvas, renderer and display loop for the lifetime of the viewport.
 // Only the selected preset owns scene-specific resources and settings.
 export function visualize(canvas: HTMLCanvasElement, options: Options) {
-  const { view, sample, showLevels, fail, stats, fallback } = options
+  const { view, sample, fail, stats, fallback } = options
   const pacing = new FramePacing(matchMedia('(pointer: coarse)').matches)
   const forceGL = fallback || new URLSearchParams(location.search).get('backend') === 'webgl'
   const report = import.meta.env.DEV && stats ? diagnostics(stats, pacing) : undefined
@@ -81,8 +80,7 @@ export function visualize(canvas: HTMLCanvasElement, options: Options) {
       if (!canvas.dataset.ready) {
         canvas.dataset.ready = 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL2'
       }
-      showLevels(audio.features)
-      report?.(renderer, audio, now, start)
+      report?.(renderer, audio, now, start, preset)
     } catch {
       onFailure()
     }

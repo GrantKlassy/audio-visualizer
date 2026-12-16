@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { Metric } from '../src/audio/metrics'
 
 declare global {
   interface Window {
@@ -17,6 +18,12 @@ const stop = (page: Page) => page.getByRole('button', { name: 'Stop microphone' 
 // permission methods are replaced. A synthetic source never reaches speakers.
 async function load(page: Page) {
   await page.addInitScript(() => {
+    window.AudioWorkletNode = class extends AudioWorkletNode {
+      constructor(ctx: BaseAudioContext, name: string, options?: AudioWorkletNodeOptions) {
+        super(ctx, name, options)
+        this.port.addEventListener('message', event => { window.features = event.data })
+      }
+    }
     window.grant = 'allow'
     window.screenRequests = 0
     window.microphoneRequests = []
@@ -54,11 +61,11 @@ test('iPhone uses microphone only on request, analyzes live audio and always off
   expect(await page.evaluate(() => window.microphoneRequests)).toEqual([])
   await mic(page).tap()
   await expect(stop(page)).toBeVisible()
-  const level = (name: string) => page.getByRole('meter', { name }).evaluate(m => (m as HTMLMeterElement).value)
-  await expect.poll(() => level('Bass')).toBeGreaterThan(14)
+  const level = (index: number) => page.evaluate(i => window.features?.[i], index)
+  await expect.poll(() => level(Metric.bass)).toBeGreaterThan(0.7)
   await page.evaluate(() => { window.source.frequency.value = 8000 })
-  await expect.poll(() => level('Highs')).toBeGreaterThan(14)
-  await expect.poll(() => level('Bass')).toBeLessThan(3)
+  await expect.poll(() => level(Metric.treble)).toBeGreaterThan(0.7)
+  await expect.poll(() => level(Metric.bass)).toBeLessThan(0.15)
   expect(await page.evaluate(() => window.microphoneRequests)).toMatchObject([{
     video: false, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
   }])
@@ -99,4 +106,22 @@ test('desktop-style iPad identification and an unavailable microphone avoid the 
   await page.goto('./?backend=webgl')
   await expect(mic(page)).toBeDisabled()
   await expect(page.getByRole('status')).toContainText('Microphone capture is unavailable')
+})
+
+test('Afterglow keeps its live microphone and stop control through a rotation', async ({ page }) => {
+  await load(page)
+  await mic(page).tap()
+  await page.getByRole('button', { name: 'Settings' }).tap()
+  await expect(page.getByRole('combobox', { name: 'Visualization' })).toHaveValue('afterglow')
+  await page.getByRole('slider', { name: 'Bass punch' }).fill('130')
+  await page.getByRole('button', { name: /Preview kick/ }).tap()
+  await page.getByRole('button', { name: 'Hide controls' }).tap()
+  await expect(page.locator('canvas')).toHaveAccessibleName(/Afterglow/)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect.poll(() => page.locator('canvas').evaluate(c => c.clientWidth)).toBe(844)
+  await expect(stop(page)).toBeInViewport()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await stop(page).tap()
+  await expect(mic(page)).toBeVisible()
+  expect(await page.evaluate(() => window.microphone.active)).toBe(false)
 })

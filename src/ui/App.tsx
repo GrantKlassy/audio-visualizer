@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { View } from '../graphics/view'
-import { Bands } from './Bands'
 import { Capture } from './Capture'
 import { Icon } from './Icons'
 import { Navigation } from './Navigation'
@@ -20,7 +19,6 @@ export function App() {
   const [failure, setFailure] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [notice, setNotice] = useState('')
-  const bands = useRef<HTMLDivElement>(null)
   const startButton = useRef<HTMLButtonElement>(null)
   const stats = useRef<HTMLPreElement>(null)
   const toolbar = useRef<HTMLDivElement>(null)
@@ -32,6 +30,10 @@ export function App() {
     if (!active) setHidden(false)
   }, [active])
 
+  useEffect(() => {
+    view.reset()
+  }, [view, visuals.current.id])
+
   function fullscreen() {
     if (!canExpand) return
     const request = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
@@ -39,6 +41,7 @@ export function App() {
   }
 
   function conceal() {
+    if (stats.current) stats.current.hidden = true
     setPanel(false)
     setHidden(wasHidden => !wasHidden)
   }
@@ -59,12 +62,13 @@ export function App() {
         setPanel(false)
       }
     }
-    if (e.target instanceof HTMLSelectElement) return
-    if (e.key === ' ' && !(e.target instanceof Element && e.target.closest('button, input, summary'))) {
+    if (e.key === ' ' && !(e.target instanceof Element && e.target.closest('button, input, summary, select'))) {
       e.preventDefault()
       if (active) stop()
       else startButton.current?.click()
     }
+    if (e.key === '[' || e.key === ']') visuals.step(e.key === '[' ? -1 : 1)
+    if (e.key.toLowerCase() === 'k') visuals.current.preview?.()
     if (e.key.toLowerCase() === 'h') conceal()
     if (e.key.toLowerCase() === 'f') fullscreen()
     if (import.meta.env.DEV && e.key.toLowerCase() === 'd' && stats.current) {
@@ -89,21 +93,25 @@ export function App() {
     }
   }, [])
 
-  return <main>
-    <Viewport key={attempt} sample={sample} mode={visuals.current} view={view} meters={bands}
+  return <main data-visualization={visuals.current.id}>
+    <Viewport key={attempt} sample={sample} mode={visuals.current} view={view}
       stats={stats} hidden={hidden} fallback={attempt > 0} fail={fail}
       reveal={() => setHidden(false)} fullscreen={fullscreen} />
     <Navigation view={view} hidden={hidden}/>
     <Capture input={input} {...status} startButton={startButton} start={start} stop={stop}
       hidden={hidden} failure={failure}/>
     <header>
-      <Bands ref={bands} hidden={hidden} />
       <div className="tools" ref={toolbar} hidden={hidden}>
+        <select className="picker" aria-label="Visualization" value={visuals.current.id}
+          title="Switch visualization ([ or ])" onChange={e => visuals.select(e.target.value)}>
+          {visuals.modes.map(mode => <option key={mode.id} value={mode.id}>{mode.name}</option>)}
+        </select>
         <button className="tool" aria-label="Settings" title="Settings" aria-expanded={panel}
           aria-controls="settings" onClick={() => setPanel(!panel)}>
           <Icon name="sliders" />
         </button>
-        <Controls open={panel} visuals={visuals} analysis={analysis}/>
+        <Controls key={visuals.current.id} open={panel} current={visuals.current} analysis={analysis}
+          toggleStats={() => { if (stats.current) stats.current.hidden = !stats.current.hidden }}/>
         <button className="tool" aria-label="Hide controls" title="Hide controls (H) · Tap to show"
           onClick={conceal}><Icon name="hide"/></button>
         {canExpand && <button className="tool" aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}

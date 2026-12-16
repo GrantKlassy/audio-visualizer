@@ -23,7 +23,7 @@ export class Timeline {
   sample(target: number): Float32Array {
     const { history, result } = this
     let index = this.cursor
-    let found = false, strongest = 0, punch = 0
+    let found = false, strongest = 0, punch = 0, flux = 0
     for (let n = 0; n < this.length; n++) {
       index = (index + history.length - Metric.count) % history.length
       const time = history[index + Metric.time]
@@ -35,11 +35,13 @@ export class Timeline {
       if (time <= this.lastTime || target - time > 0.055) break
       strongest = Math.max(strongest, history[index + Metric.transient])
       punch = Math.max(punch, history[index + Metric.punch])
+      flux = Math.max(flux, history[index + Metric.flux])
     }
     if (!found || target - result[Metric.time] > 0.25) result.fill(0)
     else {
       result[Metric.transient] = Math.max(strongest, result[Metric.transient])
       result[Metric.punch] = Math.max(punch, result[Metric.punch])
+      result[Metric.flux] = Math.max(flux, result[Metric.flux])
     }
     this.lastTime = target
     return result

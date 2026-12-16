@@ -17,9 +17,9 @@ declare global {
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const share = (page: Page) => button(page, 'Share system audio')
 const stop = (page: Page) => button(page, 'Stop sharing system audio')
-const level = (page: Page, name: string) => page.getByRole('meter', { name }).evaluate(m => (m as HTMLMeterElement).value)
+const level = (page: Page, index: number) => page.evaluate(i => window.features?.[i], index)
 
-async function load(page: Page, webgpu = false) {
+async function load(page: Page, webgpu = false, spectrum = true) {
   await page.addInitScript(() => {
     window.requests = []
     window.response = 'monitor'
@@ -64,7 +64,10 @@ async function load(page: Page, webgpu = false) {
       return stream
     }
   })
-  await page.goto(webgpu ? './' : './?backend=webgl')
+  const params = new URLSearchParams()
+  if (!webgpu) params.set('backend', 'webgl')
+  if (spectrum) params.set('visualization', 'spectrum')
+  await page.goto('./?' + params)
   await expect(page.locator('canvas')).toHaveAttribute('data-ready', webgpu ? 'WebGPU' : 'WebGL2')
   await expect(page.locator('pre, audio, input[type=file]')).toHaveCount(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
@@ -86,18 +89,18 @@ test('WebGPU separates system bass from highs with no output or off-site request
   expect(await page.evaluate(() => window.stream.getVideoTracks()[0].readyState)).toBe('ended')
   expect(await page.evaluate(() => window.connections)).toEqual([true])
   expect(await page.evaluate(() => window.analyzer.numberOfOutputs)).toBe(0)
-  await expect.poll(() => level(page, 'Bass')).toBeGreaterThan(15)
-  await expect.poll(() => level(page, 'Highs')).toBeLessThan(3)
+  await expect.poll(() => level(page, Metric.bass)).toBeGreaterThan(0.75)
+  await expect.poll(() => level(page, Metric.treble)).toBeLessThan(0.15)
   await page.evaluate(() => { window.tone.frequency.value = 8000 })
-  await expect.poll(() => level(page, 'Highs')).toBeGreaterThan(15)
-  await expect.poll(() => level(page, 'Bass')).toBeLessThan(3)
+  await expect.poll(() => level(page, Metric.treble)).toBeGreaterThan(0.75)
+  await expect.poll(() => level(page, Metric.bass)).toBeLessThan(0.15)
   await expect.poll(() => page.evaluate(i => window.features?.[i], Metric.punch)).toBeLessThan(0.1)
   expect(await page.evaluate(() => window.workletUrl)).toMatch(/audio-visualizer\/assets\/analysis\.worklet-.*\.js/)
   const origin = new URL(page.url()).origin
   expect(urls.every(url => url.startsWith('blob:') || new URL(url).origin === origin)).toBe(true)
   await button(page, 'Zoom in').click()
   await expect(page.locator('canvas')).toHaveAttribute('data-exploring', '')
-  await expect.poll(() => level(page, 'Highs')).toBeGreaterThan(15)
+  await expect.poll(() => level(page, Metric.treble)).toBeGreaterThan(0.75)
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(errors).toEqual([])
 })
@@ -105,14 +108,13 @@ test('WebGPU separates system bass from highs with no output or off-site request
 test('WebGL2 keeps Stop available when hidden, cleans up and handles external termination', async ({ page }) => {
   await load(page)
   await page.keyboard.press('Space')
-  await expect.poll(() => level(page, 'Bass')).toBeGreaterThan(15)
+  await expect.poll(() => level(page, Metric.bass)).toBeGreaterThan(0.75)
   await button(page, 'Hide controls').click()
   await expect(button(page, 'Settings')).toBeHidden()
   await stop(page).click()
   await expect(share(page)).toBeVisible()
   expect(await page.evaluate(() => window.stream.active)).toBe(false)
   expect(await page.evaluate(() => window.analyzer.context.state)).toBe('closed')
-  await expect.poll(() => level(page, 'Bass')).toBe(0)
   await share(page).click()
   await expect(stop(page)).toBeVisible()
   await page.evaluate(() => window.stream.getAudioTracks()[0].dispatchEvent(new Event('ended')))
@@ -148,23 +150,23 @@ test('the live bars follow low and high tones, then restore the idle display', a
   const image = () => page.screenshot({ clip: { x: 60, y: 140, width: 820, height: 300 } })
   const idle = await image()
   await share(page).click()
-  await expect.poll(() => level(page, 'Bass')).toBeGreaterThan(15)
+  await expect.poll(() => level(page, Metric.bass)).toBeGreaterThan(0.75)
   await expect.poll(() => measure.evaluate(read => read(48))).toBe(true)
   await page.evaluate(() => { window.tone.frequency.value = 8000 })
-  await expect.poll(() => level(page, 'Highs')).toBeGreaterThan(15)
+  await expect.poll(() => level(page, Metric.treble)).toBeGreaterThan(0.75)
   await expect.poll(() => measure.evaluate(read => read(8000))).toBe(true)
   await stop(page).click()
   await expect.poll(async () => (await image()).equals(idle)).toBe(true)
 })
 
-test('live settings retune the spectrum and switch to RMS without a new share', async ({ page }) => {
+test('live settings retune the spectrum and switch to Afterglow without a new share', async ({ page }) => {
   await load(page, true)
   const slider = (name: string) => page.getByRole('slider', { name, exact: true })
   const edit = (name: string) => page.getByRole('spinbutton', { name: name + ' value' })
   const mode = page.getByRole('combobox', { name: 'Visualization' })
   const canvas = await page.locator('canvas').elementHandle()
   await share(page).click()
-  await expect.poll(() => level(page, 'Bass')).toBeGreaterThan(15)
+  await expect.poll(() => level(page, Metric.bass)).toBeGreaterThan(0.75)
   const analyzer = await page.evaluateHandle(() => window.analyzer)
   const peak = () => page.evaluate(start => {
     const bins = window.features!.subarray(start)
@@ -172,15 +174,13 @@ test('live settings retune the spectrum and switch to RMS without a new share', 
   }, Metric.spectrum)
   await button(page, 'Settings').click()
   await expect(slider('Sensitivity')).toHaveValue('125')
+  await page.getByText('Audio response').click()
   await expect(slider('Attack')).toHaveValue('1')
   await expect(slider('Release')).toHaveValue('20')
   await expect(slider('Bars')).toHaveValue('96')
   await edit('Release').fill('1')
   await expect(slider('Release')).toHaveValue('1')
-  await slider('Bars').fill('1')
-  await expect(mode).toHaveValue('volume')
-  await expect(page.locator('.scale')).toHaveText('Volume · RMS')
-  await expect.poll(() => page.evaluate(i => window.features![i], Metric.volume)).toBeGreaterThan(0.5)
+  await expect(slider('Bars')).toHaveAttribute('min', '2')
   await edit('Bars').fill('200')
   await expect(mode).toHaveValue('spectrum')
   await expect(slider('Bars')).toHaveValue('200')
@@ -192,14 +192,15 @@ test('live settings retune the spectrum and switch to RMS without a new share', 
   await expect(page.locator('.scale span').last()).toHaveText('192')
   await expect.poll(peak).toBeGreaterThan(91)
   await expect.poll(peak).toBeLessThan(109)
-  await mode.selectOption('volume')
-  await expect(slider('Bars')).toHaveValue('1')
-  await expect(page.locator('canvas')).toHaveAccessibleName(/Stereo RMS/)
+  await mode.selectOption('afterglow')
+  await expect(slider('Bars')).toHaveCount(0)
+  await expect(page.locator('canvas')).toHaveAccessibleName(/Afterglow/)
   await expect(edit('Min frequency')).toHaveCount(0)
   await mode.selectOption('spectrum')
   await expect(slider('Bars')).toHaveValue('200')
   await expect(edit('Min frequency')).toHaveValue('12')
   await expect(edit('Max frequency')).toHaveValue('192')
+  await page.getByText('Audio response').click()
   await expect(slider('Release')).toHaveValue('1')
   await edit('Max frequency').fill('32000')
   await expect(page.locator('.scale span').last()).toHaveText('32K')
@@ -228,7 +229,7 @@ test('live settings retune the spectrum and switch to RMS without a new share', 
 test('the canvas draws exactly the requested number of live bar slots', async ({ page }) => {
   await load(page)
   await share(page).click()
-  await expect.poll(() => level(page, 'Bass')).toBeGreaterThan(15)
+  await expect.poll(() => level(page, Metric.bass)).toBeGreaterThan(0.75)
   await button(page, 'Settings').click()
   await page.getByRole('slider', { name: 'Bar gap' }).fill('50')
   const count = () => page.locator('canvas').evaluate(element => new Promise<number>(resolve => {
@@ -251,7 +252,7 @@ test('the canvas draws exactly the requested number of live bar slots', async ({
       resolve(bars)
     })
   }))
-  for (const bars of [96, 1, 37, 199, 200]) {
+  for (const bars of [96, 2, 37, 199, 200]) {
     await page.getByRole('slider', { name: 'Bars', exact: true }).fill(String(bars))
     await expect.poll(count).toBe(bars)
   }
@@ -342,13 +343,13 @@ test('cancellation releases late grants without affecting the next share', async
   await page.evaluate(() => window.dispatchEvent(new Event('grant')))
   await expect.poll(() => previous.evaluate(stream => stream.active)).toBe(false)
   expect(await page.evaluate(() => window.stream.active)).toBe(true)
-  await expect.poll(() => level(page, 'Bass')).toBeGreaterThan(15)
+  await expect.poll(() => level(page, Metric.bass)).toBeGreaterThan(0.75)
 })
 
 test('backgrounding disconnects the worklet, then resumes without asking again', async ({ page }) => {
   await load(page)
   await share(page).click()
-  await expect.poll(() => level(page, 'Bass')).toBeGreaterThan(15)
+  await expect.poll(() => level(page, Metric.bass)).toBeGreaterThan(0.75)
   const visibility = (hidden: boolean) => page.evaluate(value => {
     Object.defineProperty(document, 'hidden', { value, configurable: true })
     document.dispatchEvent(new Event('visibilitychange'))
@@ -360,7 +361,7 @@ test('backgrounding disconnects the worklet, then resumes without asking again',
   expect(await previous.evaluate(node => node !== window.analyzer)).toBe(true)
   expect(await page.evaluate(() => window.requests.length)).toBe(1)
   await page.evaluate(() => { window.tone.frequency.value = 1000 })
-  await expect.poll(() => level(page, 'Mids')).toBeGreaterThan(15)
+  await expect.poll(() => level(page, Metric.mid)).toBeGreaterThan(0.75)
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
   await expect(share(page)).toBeVisible()
   expect(await page.evaluate(() => window.stream.active)).toBe(false)
@@ -392,6 +393,7 @@ test.describe('touch layout', () => {
     const canvas = page.locator('canvas')
     const first = await canvas.elementHandle()
     await button(page, 'Settings').tap()
+    await page.getByText('Audio response').tap()
     await expect(page.getByRole('slider')).toHaveCount(9)
     await expect(page.getByText('Graphics quality')).toHaveCount(0)
     await expect(page.getByText('Visual delay')).toHaveCount(0)
@@ -443,4 +445,127 @@ test('falls back automatically without WebGPU and handles fully unavailable grap
   await page.reload()
   await expect(page.getByRole('alert')).toContainText('Graphics interrupted')
   await expect(button(page, 'Retry with WebGL2')).toBeEnabled()
+})
+
+for (const backend of ['WebGPU', 'WebGL2']) {
+  test(backend + ' draws Afterglow from the same live worklet and returns to the LED scene', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
+    await load(page, backend === 'WebGPU')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await share(page).click()
+    await expect.poll(() => level(page, Metric.bass)).toBeGreaterThan(0.75)
+    const original = await page.evaluateHandle(() => window.analyzer)
+    const canvas = page.locator('canvas')
+    const settings = button(page, 'Settings')
+    const mode = page.getByRole('combobox', { name: 'Visualization' })
+    await settings.click()
+    await mode.selectOption('afterglow')
+    await expect(canvas).toHaveAccessibleName(/Afterglow/)
+    await expect(page.getByRole('checkbox', { name: /Allow full motion/ })).not.toBeChecked()
+    await expect(page.locator('.scale')).toHaveCount(0)
+    await page.getByText('Motion & detail').click()
+    await page.getByRole('slider', { name: 'Detail' }).fill('55')
+    await page.getByRole('slider', { name: 'Camera travel' }).fill('0')
+    await page.keyboard.press('Escape')
+
+    // Hold the automatic camera still and sample the rendered surface.
+    // Only the test reads pixels. Check the cool lip and warm inner folds.
+    const measure = await page.evaluateHandle(() => {
+      const canvas = document.querySelector('canvas')!
+      const ctx = new OffscreenCanvas(240, 160).getContext('2d')!
+      let reference: Uint8ClampedArray | undefined
+      return () => new Promise<boolean>(resolve => requestAnimationFrame(() => {
+        ctx.drawImage(canvas, 0, 0, 240, 160)
+        const pixels = ctx.getImageData(0, 0, 240, 160).data
+        let blue = 0, pink = 0, changed = 0
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i + 2] > 90 && pixels[i + 2] > 1.6 * pixels[i]) blue++
+          if (pixels[i] > 90 && pixels[i] > 1.6 * pixels[i + 1] && pixels[i + 2] > 40) pink++
+          if (reference && Math.abs(reference[i + 2] - pixels[i + 2]) > 40) changed++
+        }
+        const visible = pink > 50 && blue > 800
+        const different = !reference || changed > 500
+        if (visible && !reference) reference = pixels
+        resolve(visible && different)
+      }))
+    })
+    await expect.poll(() => measure.evaluate(read => read())).toBe(true)
+    await page.evaluate(() => { window.tone.frequency.value = 8000 })
+    await expect.poll(() => level(page, Metric.treble)).toBeGreaterThan(0.75)
+    await expect.poll(() => measure.evaluate(read => read())).toBe(true)
+    await page.keyboard.press('h')
+    await expect(settings).toBeHidden()
+    await expect(stop(page)).toBeVisible()
+    await page.keyboard.press('h')
+    await settings.click()
+    await mode.selectOption('spectrum')
+    await expect(canvas).toHaveAccessibleName(/Frequency spectrum/)
+    await expect(page.locator('.scale span').first()).toBeVisible()
+    expect(await original.evaluate(node => node === window.analyzer)).toBe(true)
+    expect(await page.evaluate(() => window.connections)).toEqual([true])
+    await stop(page).click()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(errors).toEqual([])
+  })
+}
+
+test('Afterglow opens cleanly and a silent kick moves the rendered sculpture on its first frame', async ({ page }) => {
+  await load(page, true, false)
+  const picker = page.getByRole('combobox', { name: 'Visualization' })
+  await expect(picker).toHaveValue('afterglow')
+  await expect(picker.locator('option')).toHaveText(['Afterglow', 'Spectrum'])
+  await expect(page.locator('meter, .bands')).toHaveCount(0)
+  await button(page, 'Settings').click()
+  const slider = (name: string) => page.getByRole('slider', { name, exact: true })
+  await expect(slider('Kick decay')).toHaveValue('190')
+  await expect(page.getByText('Afterglow debug')).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: /Allow full motion/ })).toHaveCount(0)
+  await slider('Kick threshold').fill('20')
+  await slider('Camera shake').fill('0')
+  await slider('Shockwave').fill('0')
+  await page.getByText('Motion & detail').click()
+  await slider('Flow speed').fill('0')
+  await slider('Camera travel').fill('0')
+  await page.getByText('Light & waveform').click()
+  await page.getByRole('combobox', { name: 'Palette' }).selectOption('0')
+  await page.keyboard.press('Escape')
+  // Measure the same pose before, at the first frame after K, and at rest.
+  // Use the second moment of luminous pixels to distinguish expansion from a flash.
+  const radii = await page.evaluate(async () => {
+    const canvas = document.querySelector('canvas')!
+    const ctx = new OffscreenCanvas(240, 160).getContext('2d')!
+    const sample = () => new Promise<number>(resolve => requestAnimationFrame(() => {
+      ctx.drawImage(canvas, 0, 0, 240, 160)
+      const data = ctx.getImageData(0, 0, 240, 160).data
+      let spread = 0, lit = 0
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 2] < 100) continue
+        const x = (i / 4) % 240 - 120, y = Math.floor(i / 960) - 80
+        spread += x * x + y * y
+        lit++
+      }
+      resolve(Math.sqrt(spread / lit))
+    }))
+    await new Promise(resolve => setTimeout(resolve, 1000))
+    const baseline = await sample()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k' }))
+    const hit = await sample()
+    await new Promise(resolve => setTimeout(resolve, 1100))
+    return [baseline, hit, await sample()]
+  })
+  expect(radii[1]).toBeGreaterThan(radii[0] * 1.12)
+  expect(Math.abs(radii[2] - radii[0])).toBeLessThan(2)
+  await button(page, 'Settings').click()
+  await button(page, 'Reset defaults').click()
+  await expect(slider('Kick threshold')).toHaveValue('30')
+  await expect(slider('Camera shake')).toHaveValue('100')
+  await expect(slider('Shockwave')).toHaveValue('100')
+  await expect(page.getByRole('combobox', { name: 'Palette' })).toHaveValue('-1')
+  expect(await page.evaluate(() => window.requests)).toEqual([])
+  await page.keyboard.press(']')
+  await expect(picker).toHaveValue('spectrum')
+  await page.keyboard.press('[')
+  await expect(picker).toHaveValue('afterglow')
 })

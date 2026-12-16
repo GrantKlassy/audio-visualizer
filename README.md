@@ -12,7 +12,42 @@ Audio stays on the device. The visualizer never records, uploads or plays it bac
 
 ## Switch visualizations
 
-Open **Settings → Visualization** to switch between **Spectrum** and **Volume (RMS)**. Both use the same LED display. Volume shows the absolute stereo RMS envelope in one bar. Switching back restores the previous spectrum bar count and frequency range. You can also change **Bars** to 1 to enter Volume or raise it to return to Spectrum.
+**Afterglow opens by default.** Use the top-right picker or `[` and `]` to switch between Afterglow and Spectrum. You can also open `?visualization=spectrum` directly. Each scene remembers its own controls during the session. Switching resets the camera and keeps the audio running.
+
+See the [ten-visualization plan](docs/visualizations.md) for the two available scenes and eight proposed designs.
+
+## Afterglow
+
+![Afterglow in its opening blue and crimson palette. Five translucent folds spiral toward a dark center.](docs/afterglow.jpg)
+
+Press **K** for a silent kick preview. Press **F** for fullscreen and **H** to hide the controls. A red capture light and a Stop button stay in the corner during capture. Before capture, the sculpture moves on its own.
+
+Follow the bright line at the mouth of the flower. It traces the current waveform. Each kick pushes the folds apart and sends a ridge of light down the tunnel. As the camera turns, the older ridges come into view behind the newest one. About 4.7 seconds of measurements fit between the lip and the far end.
+
+| Sound | Effect |
+| --- | --- |
+| Sub-bass and bass, 20–60 and 60–240 Hz | Bend the centerline and expand the folds |
+| Low mids and mids, 240–500 Hz and 500 Hz–2 kHz | Change fold depth and the smaller ripples within each fold |
+| Upper mids and treble, 2–4 and 4–18 kHz | Ripple the edge, brighten the outer strands and ignite sparks |
+| Spectral flux and sudden attacks | Light up new ridges even when the average level barely changes |
+| Sustained energy | Lengthen the petals, spread the strands and change the pace of the camera and palette |
+
+### Tune the impact
+
+Open **Settings** and use **Preview kick** or **K** to test a full-strength strike. This moves the scene silently without requesting capture. Play music to tune detection.
+
+| Control | Default | What to listen and look for |
+| --- | ---: | --- |
+| Bass punch | 100% | The size of the first outward stroke and its recoil. A full hit expands the radius by 24.5% before perspective and the extra moving ridge. |
+| Kick decay | 190 ms | Shorten for fast double hits. Lengthen for a slower rebound. |
+| Camera shake | 100% | A brief kick of the view that alternates direction. Set to zero to isolate the movement of the folds. |
+| Sustained bass | 100% | How much a held low note widens the folds and bends the tunnel. |
+| Shockwave | 100% | The strength of the ridge traveling into the interior over half a second. |
+| Kick threshold | 30% | Lower to catch weaker kicks under louder instruments. Raise if low notes trigger too often. The percentage is relative to the detector’s normalized attack strength. |
+
+**Motion & detail** controls camera travel, flow speed, twist and geometric detail. Set travel to zero for a fixed viewpoint. Drag or zoom to take over and press **0** to return to the automatic path. Detail limits mesh resolution, sparks and strands within the automatic performance budget. With reduced motion enabled the camera, palette and automatic deformation hold still, shake stops and impacts soften. The Bass section offers an explicit override on those devices.
+
+**Light & waveform** lets you lock any of five palettes or let them evolve. Tune glow, the waveform’s displacement and overall sensitivity separately. **Audio response** controls the shared attack and release envelopes.
 
 ## Reading the spectrum
 
@@ -22,19 +57,17 @@ The front view starts with 96 LED bars. Bass is on the left, treble on the right
 
 Before capture, a fixed pattern lets you explore the display in silence. Starting capture clears the pattern. Stopping clears the live history and restores the pattern.
 
-| Meter | Range | What to watch |
-| --- | --- | --- |
-| Bass | 20–240 Hz | Kicks jump immediately, while sustained 808s keep the low bars raised. |
-| Mids | 240 Hz–4 kHz | Vocals and melody move through the middle columns. |
-| Highs | 4–18 kHz | Hi-hats and cymbals light the rightmost columns. |
+## Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
 | Space | Start capture, cancel a pending request or stop capture when no control has focus |
+| [ and ] | Previous or next visualization |
+| K | Preview one kick in Afterglow |
 | Arrow keys | Rotate and tilt |
 | Shift + arrow keys | Pan |
 | + and − | Zoom in and out |
-| 0 | Return to the flat spectrum |
+| 0 | Reset the view and resume automatic camera travel in Afterglow |
 | H | Hide or restore controls. Tap the canvas to restore them |
 | F or double-click | Toggle fullscreen where supported |
 | Escape | Dismiss settings or restore controls |
@@ -42,7 +75,7 @@ Before capture, a fixed pattern lets you explore the display in silence. Startin
 
 ## Settings
 
-Drag a slider or type a number. **Reset defaults** restores the values below. Graphics quality adapts automatically. The front row uses the latest available measurements on the audio clock with no added delay.
+Drag a slider or type a number. **Reset defaults** restores the selected visualization and analysis settings. The table below covers Spectrum. Graphics quality adapts automatically. The front row uses the latest available measurements on the audio clock with no added delay.
 
 | Control | Default | Effect |
 | --- | ---: | --- |
@@ -50,14 +83,14 @@ Drag a slider or type a number. **Reset defaults** restores the values below. Gr
 | Attack | 1 ms | Sets how quickly levels rise, from 1–50 ms |
 | Release | 20 ms | Sets how quickly levels fall, from 1–400 ms |
 | Bass punch | 100% | Scales the immediate kick response from 0–200%. Set to zero for spectral levels alone |
-| Bars | 96 | Choose 2–200 spectrum bars or 1 for a whole-mix stereo RMS volume meter |
+| Bars | 96 | Choose 2–200 spectrum bars |
 | Min and max frequency | 10–20,000 Hz | Choose any ordered endpoints between 5 and 96,000 Hz. The scale follows the selection |
 | Bar gap | 14% | Adjust spacing from 0–50% of each bar slot |
 | 3D history speed | 100% | Adjust the rate of new rows from 25–200% |
 
 Try **32,000 Hz** for the maximum if treble runs into the right edge. The analyzer can measure frequencies up to half the audio sample rate. With a 48 kHz input, bars above 24 kHz stay empty and leave room to see the high end fall away.
 
-Frequency and bar count changes clear the old 3D rows so each column keeps a consistent meaning. In single-bar mode the meter uses the absolute RMS envelope and sensitivity. The small Bass, Mids and Highs meters always cover their original ranges.
+Frequency and bar count changes clear the old 3D rows so each column keeps a consistent meaning.
 
 ## Development
 
@@ -82,6 +115,7 @@ AudioWorklet and capture need a secure context. Use localhost on the development
 | `npm run preview` | Serve the last build locally |
 | `npm run test:e2e` | Test the last build under the Pages subpath in Chromium and WebKit |
 | `npm run profile` | Profile the last build in visible Chromium using the available graphics device |
+| `npm run profile -- --afterglow` | Profile Afterglow with a synthetic mix. Add `--software` for SwiftShader |
 | `npm run profile -- --software` | Profile the front view with headless Chromium and SwiftShader |
 | `npm run profile -- --software --3d` | Repeat with the 3D history visible. Omit `--software` for visible Chromium |
 | `npm run profile -- --software --3d --bars=200` | Measure the maximum bar count in 3D |
@@ -95,41 +129,46 @@ Build before running browser tests or profiles. Playwright supplies synthetic st
 | `src/audio/capture.ts` | Choose the input, request permission and retain one live audio track |
 | `src/audio/engine.ts`, `graph.ts` | Own capture state, the interactive AudioContext and the zero-output worklet connection |
 | `src/audio/analysis.worklet.ts`, `analysis.ts` | Process incoming blocks and publish timestamped measurements |
-| `src/audio/signal.ts` | Measure peak and RMS, filter samples and detect full-band and bass attacks |
+| `src/audio/signal.ts`, `bass.ts` | Measure peak and RMS, filter samples and detect full-band and bass attacks |
 | `src/audio/spectral.ts`, `fft.ts`, `levels.ts` | Transform overlapping windows, normalize energy and apply attack and release |
 | `src/audio/metrics.ts`, `timeline.ts` | Define the feature format and select one frame at the audio clock, preserving short impulses |
 | `src/graphics/renderer.ts`, `visualizer.ts` | Own the renderer, display loop, preset lifetime and resize handling |
 | `src/graphics/view.ts`, `performance.ts`, `diagnostics.ts` | Handle navigation, frame budgets and development instrumentation |
-| `src/presets/spectrum/` | Own the LED scene, shaders, camera, history, settings, scale and React controls for the two readouts |
-| `src/ui/` | Bind capture, the viewport, shared meters, settings and the visualization selector |
+| `src/presets/afterglow/` | Own the folded surface, musical history, camera path, palette changes and controls |
+| `src/presets/spectrum/` | Own the LED scene, shaders, camera, history, settings, scale and React controls |
+| `src/ui/` | Bind capture, the viewport, settings and the visualization selector |
 
 ### Adding a visualization
 
 1. Implement [`Preset`](src/graphics/preset.ts) in its own directory under `src/presets/`. Own the scene, camera and GPU resources. Fit the scene in `resize` and release resources in `dispose`.
-2. In `update`, read the [`AudioFrame`](src/audio/metrics.ts) passed to the preset. The renderer samples the timeline once and shares that frame with the meters. Treat the feature buffer as read-only and valid until the next frame. Copy only the measurements needed for visual history.
-3. Register a [`Visualization`](src/ui/visualizations.ts) with a stable factory, controls, accessible description and optional overlay. Keep preset-specific state with the preset. See the [LED modes](src/presets/spectrum/modes.tsx) for a working example.
+2. In `update`, read the [`AudioFrame`](src/audio/metrics.ts) passed to the preset. The renderer samples the timeline once per frame. Treat the feature buffer as read-only and valid until the next frame. Copy only the measurements needed for visual history.
+3. Register a [`Visualization`](src/ui/visualizations.ts) with a stable factory, controls, accessible description and optional overlay. Keep preset-specific state with the preset. See the [Afterglow controls](src/presets/afterglow/mode.tsx) for a working example.
 
-The viewport applies the most recent selection on the next visible frame. A different factory replaces and disposes the old scene while retaining the renderer, canvas, view, audio clock and capture graph. Modes with the same factory reuse the scene. Changing bar count, sensitivity, gap, history speed or bass punch affects only the display. Only explicit edits to analysis settings and a reset configure the worklet.
+The viewport applies the most recent selection on the next visible frame. A different factory replaces and disposes the old scene while retaining the renderer, canvas, audio clock and capture graph. The new scene starts at its home viewpoint. Changing bar count, sensitivity, gap, history speed or bass punch affects only the display. Only explicit edits to analysis settings and a reset configure the worklet.
 
 ### Signal processing and rendering
 
-The worklet measures attacks every block. Two low-pass stages at 165 Hz track fast bass changes independently of the FFT. A rise above the recent bass level and a fraction of the input peak triggers a pulse centered at 55 Hz. It follows the release control up to 70 ms. Band normalization also accounts for the full mix so a faint overtone stays faint.
+The worklet measures attacks every block. Two low-pass stages at 165 Hz track fast bass changes independently of the FFT. Spectrum maps a rise above the recent bass level and a fraction of the input peak to a pulse centered at 55 Hz. It follows the release control up to 70 ms. Band normalization also accounts for the full mix so a faint overtone stays faint.
 
-At 48 kHz, a 128-sample block spans 2.67 ms. A 512-sample Hann window measures midrange and treble with a 256-sample hop. A 2,048-sample window covers the lower mids and the broad bass meter with a 1,024-sample hop. Both sizes double above 64 kHz.
+A second detector compares both the low-pass signal and a 105 Hz bandpass against their recent levels. It publishes a timestamp and normalized strength immediately, refines the strength over 30 ms and holds off retriggering for 95 ms. Afterglow starts the outward stroke on the first rendered frame that sees a fresh timestamp. Subsequent motion follows the audio clock. Holding a note keeps the folds wide without continuously shaking the view.
+
+At 48 kHz, a 128-sample block spans 2.67 ms. A 512-sample Hann window measures midrange and treble with a 256-sample hop. A 2,048-sample window covers the lower mids and the broad bass band with a 1,024-sample hop. Both sizes double above 64 kHz.
 
 Below 120 Hz a third transform measures 512 samples of the low-pass signal at one twelfth of the input rate, or one twenty-fourth above 64 kHz. At 48 kHz this gives 7.81 Hz bin spacing over 128 ms. A rolloff below 22 Hz reduces infrasonic leakage. This longer window takes time to resolve the note. The kick detector responds independently, and digital silence starts the release on the first quiet block.
 
-The worklet uses the actual block size, precomputed FFT tables and reused buffers. It posts 217 floats at the short hop and on urgent attacks. These include 200 logarithmic samples across the selected frequencies. Adjacent bars can share FFT bins, especially when zooming into a narrow range. Each displayed group retains the strongest reading.
+The worklet uses the actual block size, precomputed FFT tables and reused buffers. It posts 257 floats at the short hop and on urgent attacks. These include 200 logarithmic samples across the selected frequencies. The fixed bands and positive spectral flux use the existing transforms independently of the selected range. To preserve waveform shape, the worklet sums signed areas in 32 time buckets over the latest short window and quantizes their relative heights to 31 levels. Individual PCM samples stay in the worklet. Adjacent bars can share FFT bins, especially when zooming into a narrow range. Each displayed group retains the strongest reading.
 
-A single-channel texture holds up to 64 rows of bar heights. A single instanced draw renders all the bars. Rotating or zooming reveals earlier rows and adds a floor grid in a second draw. The live row updates independently of the history interval. Reduced motion removes camera easing. The idle view skips GPU submissions once the camera settles.
+Afterglow stores a live row and 95 older rows in a small RGBA texture. Each row holds six envelopes, attack strength, flux and the waveform contour. The GPU interpolates between snapshots on the audio clock. Five draws render the depth-tested sheet, waveform ribbons, outer strands, soft lights and sparks. Each uses the same spatial mapping. The shader builds the glow around the emitting geometry without a full-screen blur or a feedback buffer.
 
-The renderer starts with smaller pixel and geometry budgets on coarse-pointer devices. It keeps every live bar and fits whole history rows into the remaining budget. Two high-pressure windows trigger a reduction, with faster backoff after six consecutive frames below 30 FPS. Recovery takes twelve stable windows. Hidden pages stop drawing and disconnect analysis while keeping the share active. Page exit releases capture. Device loss offers a fresh WebGL2 canvas without rebuilding the audio engine.
+In Spectrum a single-channel texture holds up to 64 rows of bar heights. A single instanced draw renders all the bars. Rotating or zooming reveals earlier rows and adds a floor grid in a second draw. The live row updates independently of the history interval. Reduced motion removes camera easing. The idle view skips GPU submissions once the camera settles.
+
+The renderer starts with smaller pixel and geometry budgets on coarse-pointer devices. It keeps every live bar and fits whole history rows into the remaining budget. Two high-pressure windows trigger a reduction, with faster backoff after six consecutive frames below 30 FPS. If the lowest normal budget still misses 30 FPS, a final tier caps the render target at 350,000 pixels. Recovery takes twelve stable windows per tier. Hidden pages stop drawing and disconnect analysis while keeping the share active. Page exit releases capture. Device loss offers a fresh WebGL2 canvas without rebuilding the audio engine.
 
 ## Measurement
 
-Open `/?stats` during development. Use `/?backend=webgl&stats` for the forced fallback. The overlay reports FPS, frame interval and standard deviation, CPU submission time, draw calls, backend, resolution, sample rate, FFT sizes and counts, block sizes and counts, levels, bass attack strength and onset age. Production omits the overlay.
+Open `/?stats` during development. Use `/?backend=webgl&stats` for the forced fallback. The overlay reports FPS, frame interval and standard deviation, CPU submission time, draw calls, backend, resolution, sample rate, FFT sizes and counts, block sizes and counts, levels, bass attack strength and onset age. In Afterglow it also shows the last bass hit, stroke, shake, traveling wave, camera dive and geometry counts. Open **Settings → Afterglow debug** in development for a silent repeating preview at 50–200 BPM while idle. Switch the membrane, waveform, strands, soft lights and sparks on or off independently. Production omits these debug tools.
 
-Signal tests check the timing of a known impulse, fast bass attacks, sustained notes, stereo volume and the shape of the low end at 200 bars. Browser tests count rendered bar slots, measure lit pixels around 48 Hz and 8 kHz and retune the range during one share. They also verify right-drag panning, rotation, zoom, reset and touch gestures across orientation changes.
+Signal tests check the timing of a known impulse, fast bass attacks, sustained notes, stereo volume and the shape of the low end at 200 bars. The Afterglow browser test measures the spatial spread of bright pixels before a preview kick, on the first frame and after recovery, with shake and shockwave disabled. Spectrum browser tests count rendered bar slots, measure lit pixels around 48 Hz and 8 kHz and retune the range during one share. They also verify right-drag panning, rotation, zoom, reset and touch gestures across orientation changes.
 
 For physical timing, feed repeated known bass impulses into the system output and use a synchronized audio and light measurement to compare the impulse with the rise of the left bars. Report the source, device, refresh rate, browser, backend, median and tail latency. Separate OS capture, DSP windows, message delivery, frame scheduling, GPU submission, compositor and display scanout. Audio output buffering and Bluetooth can shift perceived sync. The onset value measures only the time from the detected block's end to the frame's audio sample.
 
@@ -147,6 +186,21 @@ The targets are 120+ FPS on capable desktops, 60–120 FPS on capable phones and
 The maximum workload varied between runs. A second 200-bar run measured 50.0 FPS on WebGPU and 41.7 FPS on WebGL2, with 95th-percentile intervals of 33.4 and 66.7 ms. The previous commit (`24b6d96`) measured 49.3 and 49.6 FPS respectively on the same host, with 95th-percentile intervals of 33.4 and 50.0 ms.
 
 Automatic quality can drop history rows sooner at higher bar counts, so the 3D runs can cover different depths. These software-rendered callback intervals cannot establish hardware GPU throughput or end-to-end latency. Physical desktop and mobile checks remain for the real permission flow, iOS microphone behavior, system audio availability, output routing, display refresh rate, battery and thermal behavior, touch targets, orientation, safe areas, interruptions and context recovery.
+
+### Afterglow profile
+
+The production profile used the same synthetic mix, six-second warmup and eight-second sample as the LED checks. Chromium 160.0.8195.19 ran on Linux under WSL with a 1080 × 720 viewport. The hardware run used ANGLE over Mesa D3D12 on a GeForce RTX 3090. The automatic backend selected WebGL2. A second hardware profile used a 1920 × 1080 viewport and a 70-second sample to cover a camera dive. The software runs used the Ryzen 7 9800X3D host and reached the lowest quality tier.
+
+| Device and backend | Final canvas | FPS | Mean | Standard deviation | P95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| RTX 3090 WebGL2 | 1080 × 720 | 60.0 | 16.7 ms | 0.06 ms | 16.8 ms |
+| RTX 3090 WebGL2, 70 s | 1920 × 1080 | 59.9 | 16.7 ms | 1.29 ms | 16.8 ms |
+| SwiftShader WebGPU | 725 × 483 | 35.6 | 28.1 ms | 8.9 ms | 33.4 ms |
+| SwiftShader WebGL2 | 725 × 483 | 26.8 | 37.3 ms | 42.9 ms | 83.4 ms |
+
+In a separate deterministic WebGL2 render, a 70 Hz kick at 0.085 peak amplitude under a 1,300 Hz tone at 0.30 reached the detector 12 ms into the synthetic signal change. The first 60 Hz frame after the strike showed a 24% increase in the root mean square distance of blue pixels from the center. The camera path and automatic flow were held still. The signal passed through the analysis and timeline directly, bypassing capture and message delivery.
+
+The performance intervals measure animation frame callbacks. Hardware WebGPU, high-refresh displays, physical phones and end-to-end audio-to-light latency remain unmeasured.
 
 ## Publishing
 

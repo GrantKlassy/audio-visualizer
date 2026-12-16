@@ -3,11 +3,6 @@ import { Icon } from './Icons'
 
 export function Navigation({ view, hidden }: { view: View, hidden: boolean }) {
   return <div className="navigation" hidden={hidden}>
-    <div className="tips">
-      <span><Icon name="rotate" size={16}/>Drag to rotate</span>
-      <span className="pan"><Icon name="move" size={16}/>Right-drag to pan</span>
-      <span><Icon name="scroll" size={16}/><b>Scroll</b><b>Pinch</b> to zoom</span>
-    </div>
     <div role="group" aria-label="View controls" className="tools">
       <button className="tool" aria-label="Zoom out" title="Zoom out (−)" onClick={() => view.scale(1 / 1.25)}>
         <Icon name="minus" />

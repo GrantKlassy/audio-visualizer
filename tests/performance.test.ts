@@ -38,3 +38,13 @@ test('mobile automatically scales down and recovers within a smaller budget', ()
   for (let i = 0; i < 900; i++) pacing.frame(1000 / 60)
   expect(pacing.budget).toBe(mobile)
 })
+
+test('only severe sustained pressure drops below the normal pixel floor', () => {
+  const pacing = new FramePacing(true)
+  for (let i = 0; i < 260; i++) pacing.frame(25)
+  expect(pacing.budget.pixels).toBe(950_000)
+  for (let i = 0; i < 6; i++) pacing.frame(50)
+  expect(pacing.budget.pixels).toBeLessThan(950_000)
+  for (let i = 0; i < 1500; i++) pacing.frame(1000 / 60)
+  expect(pacing.budget).toBe(new FramePacing(true).budget)
+})

@@ -13,16 +13,16 @@ export class Levels {
     energy[M.amplitude] = rms
     const attack = 1 - Math.exp(-1000 * dt / settings.attackMs)
     const release = 1 - Math.exp(-1000 * dt / settings.releaseMs)
-    // Keep absolute stereo RMS for the volume meter, independent of adaptive gain.
+    // Keep absolute stereo RMS for displays, independent of adaptive gain.
     values[M.volume] += (rms - values[M.volume]) * (rms > values[M.volume] ? attack : release)
     const decay = Math.exp(-dt / 1.8)
-    for (let i: number = M.amplitude; i <= M.treble; i++) {
-      if (i === M.peak || i === M.rms) continue
+    for (let i: number = M.amplitude; i <= M.presence; i++) {
+      if (i === M.peak || i === M.rms || i === M.transient) continue
       reference[i] = Math.max(energy[i], reference[i] * decay)
       const floor = Math.max(0.0015, reference[M.amplitude] * 0.055)
       // Reference each band to the mix as well as its own recent maximum.
       // This keeps bleed from driving a quiet band at full intensity.
-      const share = i === M.treble ? 0.22 : i === M.mid ? 0.42 : 0.55
+      const share = i === M.treble || i === M.presence ? 0.22 : i === M.mid || i === M.body ? 0.42 : 0.55
       const target = energy[i] / (Math.max(reference[i], reference[M.amplitude] * share) + floor)
       values[i] += (target - values[i]) * (target > values[i] ? attack : release)
     }

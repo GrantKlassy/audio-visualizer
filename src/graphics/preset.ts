@@ -10,5 +10,6 @@ export interface Preset {
   resize(width: number, height: number, instances: number): void
   // Return false when the previous image can stay on screen.
   update(dt: number, audio: AudioFrame, view: Readonly<View>): boolean
+  diagnostics?(): string
   dispose(): void
 }

@@ -35,7 +35,7 @@ function setup() {
   vi.mocked(createRenderer).mockResolvedValue(gpu as unknown as WebGPURenderer)
   const audio = { features: new Float32Array(Metric.count), clock: 1, rate: 48000, live: true }
   const options = {
-    sample: vi.fn(() => audio), view: new View(), fail: vi.fn(), showLevels: vi.fn(), stats: null, fallback: false,
+    sample: vi.fn(() => audio), view: new View(), fail: vi.fn(), stats: null, fallback: false,
   }
   const host = visualize(canvas, options)
   return { host, gpu, page, audio, options }
@@ -76,8 +76,6 @@ test('distinct presets swap on the next visible frame in one renderer and one au
   expect(b.update).toHaveBeenCalledWith(0.03, audio, options.view)
   expect(gpu.render).toHaveBeenLastCalledWith(b.scene, b.camera)
   expect(options.sample).toHaveBeenCalledTimes(3)
-  expect(options.showLevels).toHaveBeenCalledTimes(3)
-  expect(options.showLevels.mock.calls[2][0]).toBe(audio.features)
   expect(createRenderer).toHaveBeenCalledTimes(1)
   expect(gpu.setAnimationLoop).toHaveBeenCalledTimes(1)
   expect(options.fail).not.toHaveBeenCalled()

@@ -52,6 +52,22 @@ export class Spectrum {
     }
   }
 
+  // Positive spectral flux relative to current power. A change of pitch
+  // can register even when the overall level stays constant.
+  flux(previous: Float32Array) {
+    const { re, im } = this
+    let rise = 0, power = 0
+    for (let i = 1; i < previous.length; i++) {
+      const square = re[i] * re[i] + im[i] * im[i]
+      const magnitude = Math.sqrt(square)
+      const delta = Math.max(0, magnitude - previous[i])
+      previous[i] = magnitude
+      rise += delta * delta
+      power += square
+    }
+    return Math.sqrt(rise / (power + (re.length * 0.002) ** 2))
+  }
+
   // One-sided RMS, compensating for the Hann window's mean square of 3/8.
   band(low: number, high: number): number {
     const { re, im, hz } = this

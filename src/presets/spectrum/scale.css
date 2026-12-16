@@ -9,7 +9,6 @@
   user-select: none;
 }
 .scale span { position: absolute; translate: -50%; text-align: center; }
-.scale .volume { left: 50%; text-transform: uppercase; letter-spacing: 1px; }
 .scale span::before { content: ""; display: block; width: 1px; height: 7px; margin: 9px auto 7px; background: #697469; }
 .scale small { position: absolute; left: calc(100% + 4ch); top: 23px; font-size: inherit; }
 canvas[data-exploring] ~ .scale { visibility: hidden; }

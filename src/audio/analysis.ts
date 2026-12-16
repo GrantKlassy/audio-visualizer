@@ -20,6 +20,7 @@ export class Analysis {
 
   configure(settings: AnalysisSettings) {
     this.settings = settings
+    this.signal.bass.threshold = settings.kickThreshold / 100
     this.spectrum.setRange(settings, this.values)
   }
 
@@ -29,6 +30,7 @@ export class Analysis {
     const urgent = signal.process(left, right, time, dt, settings.releaseMs, values)
     const publish = spectrum.process(signal, left.length, values)
     this.levels.update(values, spectrum, settings, dt, signal.rms)
+    if (urgent || publish) signal.contour(values)
     return urgent || publish
   }
 }

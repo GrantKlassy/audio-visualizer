@@ -11,6 +11,7 @@ export class SpectralAnalysis {
   subEnd = 0
   private readonly centers = new Float32Array(columns)
   private readonly short: Spectrum
+  private readonly previous: Float32Array
   private readonly long: Spectrum
   private readonly sub: Spectrum
   private readonly hop: number
@@ -20,6 +21,7 @@ export class SpectralAnalysis {
 
   constructor(rate: number, values: Float32Array) {
     this.short = new Spectrum(shortSize(rate), rate)
+    this.previous = new Float32Array(shortSize(rate) / 2)
     this.long = new Spectrum(longSize(rate), rate)
     this.sub = new Spectrum(subSize, rate / subStride(rate))
     this.hop = shortSize(rate) >> 1
@@ -55,19 +57,23 @@ export class SpectralAnalysis {
     if (publish) {
       this.sinceShort %= hop
       this.short.analyze(ring, index)
+      values[M.flux] = this.short.flux(this.previous)
       energy[M.mid] = this.short.band(240, 4000)
+      energy[M.body] = this.short.band(500, 2000)
+      energy[M.presence] = this.short.band(2000, 4000)
       energy[M.treble] = this.short.band(4000, 18000)
       for (let i = longEnd; i < columns; i++) energy[M.spectrum + i] = this.short.level(centers[i])
-      if (subEnd) {
-        this.sub.analyze(subRing, subIndex)
-        for (let i = 0; i < subEnd; i++) energy[M.spectrum + i] = this.sub.level(centers[i])
-      }
+      this.sub.analyze(subRing, subIndex)
+      energy[M.sub] = this.sub.band(20, 60)
+      for (let i = 0; i < subEnd; i++) energy[M.spectrum + i] = this.sub.level(centers[i])
       values[M.shortFFTs]++
     }
     if (this.sinceLong >= ring.length / 2) {
       this.sinceLong %= ring.length / 2
       this.long.analyze(ring, index)
       energy[M.bass] = this.long.band(20, 240)
+      energy[M.upperBass] = this.long.band(60, 240)
+      energy[M.lowMid] = this.long.band(240, 500)
       for (let i = subEnd; i < longEnd; i++) energy[M.spectrum + i] = this.long.level(centers[i])
       values[M.longFFTs]++
     }

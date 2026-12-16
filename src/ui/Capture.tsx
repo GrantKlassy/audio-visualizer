@@ -22,8 +22,8 @@ export function Capture({ input, pending, sharing, error, hidden, failure, start
     const label = pending ? cancel : mic ? 'Stop microphone' : 'Stop sharing system audio'
     return <button className={'capture' + (hidden ? ' compact' : '')}
       onClick={stop} aria-label={label} title={label + ' (Space)'}>
-      <span className="status"><i />{pending ? 'Waiting for permission' : mic ? 'Microphone' : 'System audio'}</span>
-      <span><Icon name={pending ? 'close' : 'stop'} size={16}/>{pending ? 'Cancel' : 'Stop'}</span>
+      <span className="status"><i /><span>{pending ? 'Waiting for permission' : mic ? 'Microphone' : 'System audio'}</span></span>
+      <span><Icon name={pending ? 'close' : 'stop'} size={16}/><span>{pending ? 'Cancel' : 'Stop'}</span></span>
     </button>
   }
 

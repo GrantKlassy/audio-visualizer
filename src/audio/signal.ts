@@ -1,5 +1,6 @@
-import { Metric as M } from './metrics'
-import { longSize, subSize, subStride } from './settings'
+import { BassOnsets } from './bass'
+import { Metric as M, waveBins } from './metrics'
+import { longSize, shortSize, subSize, subStride } from './settings'
 
 // Block-level measurements and time-domain attacks run even between FFTs.
 // Keep the filtered samples in two circular windows for the spectral stage.
@@ -10,7 +11,9 @@ export class Signal {
   index = 0
   rms = 0
   subIndex = 0
+  readonly bass: BassOnsets
   private readonly stride: number
+  private readonly bucketSize: number
   private subSamples = 0
   private baseline = 0
   private lastHit = -1
@@ -27,8 +30,27 @@ export class Signal {
     this.rate = rate
     this.ring = new Float32Array(longSize(rate))
     this.stride = subStride(rate)
+    this.bass = new BassOnsets(rate / this.stride)
+    this.bucketSize = shortSize(rate) / waveBins
     this.dcPass = 1 - Math.exp(-2 * Math.PI * 12 / rate)
     this.lowPass = 1 - Math.exp(-2 * Math.PI * 165 / rate)
+  }
+
+  // Trace the waveform with signed areas, oldest first. Only the relative
+  // contour (31 levels) leaves the worklet, never individual PCM samples.
+  contour(values: Float32Array) {
+    const { ring, bucketSize } = this
+    let cursor = this.index - bucketSize * waveBins
+    let peak = 0.006 * bucketSize
+    for (let i = 0; i < waveBins; i++) {
+      let area = 0
+      for (let j = 0; j < bucketSize; j++) area += ring[cursor++ & (ring.length - 1)]
+      peak = Math.max(peak, Math.abs(area))
+      values[M.wave + i] = area
+    }
+    for (let i = 0; i < waveBins; i++) {
+      values[M.wave + i] = Math.round(values[M.wave + i] * 15 / peak) / 15
+    }
   }
 
   // The block envelope reacts independently of the FFTs. A holdoff prevents
@@ -64,6 +86,7 @@ export class Signal {
       // Reuse the filtered signal for a longer, low-rate bass window.
       if (++this.subSamples === this.stride) {
         this.subSamples = 0
+        this.bass.push(b)
         this.subRing[this.subIndex] = b
         this.subIndex = (this.subIndex + 1) & (subSize - 1)
       }
@@ -78,13 +101,14 @@ export class Signal {
     const decay = Math.exp(-dt / 0.045)
     this.inputPeak = Math.max(peak, this.inputPeak * decay)
     this.lowPeak = Math.max(low, this.lowPeak * decay)
+    const onset = this.bass.detect(low, this.lowBaseline, this.inputPeak, dt, values)
     const rise = low - Math.max(1.25 * this.lowBaseline, 0.24 * this.inputPeak)
     this.lowBaseline += (this.lowPeak - this.lowBaseline) * (1 - decay)
     const previous = values[M.punch]
     const punch = peak < 0.00008 ? 0 : Math.min(1, rise / (0.45 * this.inputPeak + 0.006))
     const tail = Math.min(releaseMs, 70)
     values[M.punch] = Math.max(punch, previous * Math.exp(-1000 * dt / tail))
-    return previous < 0.4 && punch >= 0.4
+    return onset || (previous < 0.4 && punch >= 0.4)
   }
 
   process(left: Float32Array, right: Float32Array, time: number, dt: number, releaseMs: number, values: Float32Array) {

@@ -4,18 +4,30 @@ import { softwareArgs } from '../playwright.config.ts'
 
 // Opt-in benchmark of the production artifact. No instrumentation in the app.
 const software = process.argv.includes('--software')
+const afterglow = process.argv.includes('--afterglow')
 const depth = process.argv.includes('--3d')
 const bars = process.argv.find(arg => arg.startsWith('--bars='))?.slice(7)
 const server = await preview({ preview: { port: 4198, strictPort: true, host: '127.0.0.1' } })
 try {
   const browser = await chromium.launch(software ? { args: softwareArgs } : { headless: false })
   try {
-    console.log('Chromium', browser.version(), software ? 'SwiftShader' : 'headed', '1080 × 720, Auto', depth ? '3D' : 'front')
+    const session = await browser.newBrowserCDPSession()
+    const { gpu } = await session.send('SystemInfo.getInfo')
+    console.log('Chromium', browser.version(), gpu.auxAttributes?.glRenderer,
+      '1080 × 720, Auto', afterglow ? 'Afterglow' : depth ? '3D' : 'front')
     for (const query of ['', '?backend=webgl']) {
       const page = await browser.newPage({ viewport: { width: 1080, height: 720 } })
       // Reproducible, silent input for the benchmark only. Exercise fast hits,
       // sustained lows and treble without accessing the user's display.
       await page.addInitScript(() => {
+        window.AudioWorkletNode = class extends AudioWorkletNode {
+          constructor(ctx: BaseAudioContext, name: string, options?: AudioWorkletNodeOptions) {
+            super(ctx, name, options)
+            this.port.addEventListener('message', () => {
+              performance.mark('analysis-live')
+            }, { once: true })
+          }
+        }
         navigator.mediaDevices.getDisplayMedia = async () => {
           const ctx = new AudioContext()
           const sink = ctx.createMediaStreamDestination()
@@ -34,18 +46,20 @@ try {
           return sink.stream
         }
       })
-      await page.goto('http://127.0.0.1:4198/' + query)
+      const url = new URL('http://127.0.0.1:4198/' + query)
+      url.searchParams.set('visualization', afterglow ? 'afterglow' : 'spectrum')
+      await page.goto(url.href)
       const canvas = page.locator('canvas[data-ready]')
       await canvas.waitFor()
-      if (bars) {
+      if (bars && !afterglow) {
         await page.getByRole('button', { name: 'Settings' }).click()
         await page.getByRole('slider', { name: 'Bars', exact: true }).fill(bars)
         await page.keyboard.press('Escape')
       }
-      console.log(await page.locator('input[type=range][aria-label=Bars]').inputValue(), 'bars')
+      if (!afterglow) console.log(await page.locator('input[type=range][aria-label=Bars]').inputValue(), 'bars')
       await page.getByRole('button', { name: 'Share system audio' }).click()
       await page.getByRole('button', { name: 'Stop sharing system audio' }).waitFor()
-      await page.waitForFunction(() => document.querySelector('meter')!.value > 10)
+      await page.waitForFunction(() => performance.getEntriesByName('analysis-live').length > 0)
       if (depth) {
         await page.mouse.move(540, 360)
         await page.mouse.wheel(0, -200)
@@ -75,7 +89,8 @@ try {
         }
         requestAnimationFrame(sample)
       }))
-      console.log(query || 'Automatic', await canvas.getAttribute('data-ready'), result)
+      const size = await canvas.evaluate(c => [(c as HTMLCanvasElement).width, (c as HTMLCanvasElement).height])
+      console.log(query || 'Automatic', await canvas.getAttribute('data-ready'), size, result)
       await page.close()
     }
   } finally {

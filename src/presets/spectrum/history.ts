@@ -30,9 +30,9 @@ export class History {
       // Fade out the final idle slot when the scale extends past the pattern.
       const slot = Math.max(0, fraction) * (face.length - 1)
       const pos = Math.min(slot, face.length - 1)
-      const fade = bars === 1 ? 1 : Math.max(0, 1 - (slot - pos))
+      const fade = Math.max(0, 1 - (slot - pos))
       const lo = Math.floor(pos)
-      const level = bars === 1 ? 20 : face[lo] + (face[Math.ceil(pos)] - face[lo]) * (pos - lo)
+      const level = face[lo] + (face[Math.ceil(pos)] - face[lo]) * (pos - lo)
       for (let r = 0; r < rows; r++) {
         const x = pos + 4 * Math.sin(r * 0.23)
         const wave = Math.sin(x * 0.43 + r * 0.22) + Math.cos(x * 0.77 - r * 0.27)
@@ -79,10 +79,6 @@ export class History {
     }
     this.last = now
     const scale = segments * sensitivity / 100
-    if (bars === 1) {
-      this.data[0] = Math.min(segments, Math.round(features[Metric.volume] * scale))
-      return true
-    }
     // The worklet can still have a snapshot in flight from the previous range.
     if (features[Metric.minHz] !== minHz || features[Metric.maxHz] !== maxHz) return true
     // Keep narrow tones visible at any bar count. Include the fast kick in

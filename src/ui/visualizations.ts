@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react'
+import type { AnalysisSettings } from '../audio/settings'
 import type { AnalysisControls } from './useAudio'
 import type { PresetFactory } from '../graphics/preset'
-import { useSpectrumModes } from '../presets/spectrum/modes'
+import { useSpectrum } from '../presets/spectrum/mode'
+import { useAfterglow } from '../presets/afterglow/mode'
 
 export interface Visualization {
   id: string
@@ -10,16 +12,19 @@ export interface Visualization {
   create: PresetFactory
   controls: ReactNode
   overlay?: ReactNode
-  reset: () => void
+  reset: () => Partial<AnalysisSettings>
+  preview?: () => void
 }
 
 export function useVisualizations(analysis: AnalysisControls) {
-  const [selected, select] = useState('spectrum')
-  // Register modes here. Each supplies its own controls, overlay and stable
-  // scene factory. Changing the selection never reconfigures audio.
-  const modes: Visualization[] = [
-    ...useSpectrumModes(analysis, selected, select),
-  ]
-  const current = modes.find(mode => mode.id === selected)!
-  return { modes, current, select }
+  // One scene per entry. The first scene is the default, and the picker,
+  // URL and keyboard shortcuts all use the same order and stable IDs.
+  const modes = [useAfterglow(analysis), useSpectrum(analysis)]
+  const [selected, select] = useState(() => new URLSearchParams(location.search).get('visualization'))
+  const index = Math.max(0, modes.findIndex(mode => mode.id === selected))
+  const current = modes[index]
+  function step(direction: number) {
+    select(modes[(index + direction + modes.length) % modes.length].id)
+  }
+  return { modes, current, select, step }
 }

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { Analysis } from '../src/audio/analysis'
-import { envelope } from '../src/audio/settings'
+import { analysisDefaults } from '../src/audio/settings'
 import { columns, Metric } from '../src/audio/metrics'
 import { History, segments } from '../src/presets/spectrum/history'
 import { defaults } from '../src/presets/spectrum/settings'
@@ -38,13 +38,13 @@ test('changing the frequency range clears stale rows and keeps punch tied to Hz'
   expect(history.data[21]).toBe(segments)
   history.update(dsp.values, display, true)
   expect(history.data.every(value => !value)).toBe(true)
-  dsp.configure({ ...display, ...envelope })
+  dsp.configure({ ...analysisDefaults, ...display })
   history.update(dsp.values, display, true)
   expect(history.data[87]).toBe(segments)
   expect(history.data[0]).toBe(0)
   display.minHz = 2000
   display.maxHz = 5000
-  dsp.configure({ ...display, ...envelope })
+  dsp.configure({ ...analysisDefaults, ...display })
   history.update(dsp.values, display, true)
   expect(history.data.every(value => !value)).toBe(true)
 })
@@ -100,17 +100,14 @@ test('the live row drops without peak markers while history advances at the sele
   expect(history.data.every(value => value === 0)).toBe(true)
 })
 
-test('all 200 bar counts reuse one texture, from broadband RMS to individual frequency readings', () => {
+test('the spectrum reuses one texture for every count from 2 to 200 bars', () => {
   const history = new History()
   const frame = new Float32Array(Metric.count)
   frame[Metric.minHz] = defaults.minHz
   frame[Metric.maxHz] = defaults.maxHz
   const texture = history.data
-  frame[Metric.volume] = 0.25
   frame[Metric.spectrum] = 1
   frame[Metric.spectrum + columns - 1] = 0.5
-  history.update(frame, { ...defaults, bars: 1 }, true)
-  expect(texture[0]).toBe(10)
   for (let bars = 2; bars <= 200; bars++) {
     history.update(frame, { ...defaults, bars }, true)
     expect(history.data).toBe(texture)
@@ -122,9 +119,6 @@ test('all 200 bar counts reuse one texture, from broadband RMS to individual fre
   history.update(frame, { ...defaults, bars: 200 }, true)
   expect(texture[198]).toBe(9)
   expect(texture[199]).toBe(17)
-  history.update(frame, { ...defaults, bars: 1, sensitivity: 100 }, true)
-  expect(texture[0]).toBe(8)
-  expect(texture.filter(Boolean)).toHaveLength(1)
 })
 
 test('zoom follows the pointer, pan preserves rotation, and reset restores the camera', () => {

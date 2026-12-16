@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { Analysis } from '../src/audio/analysis'
-import { envelope, longSize } from '../src/audio/settings'
+import { analysisDefaults, longSize } from '../src/audio/settings'
 import { Spectrum } from '../src/audio/fft'
 import { centerHz, columns, frequencies, Metric as M } from '../src/audio/metrics'
 import { Timeline } from '../src/audio/timeline'
@@ -40,7 +40,7 @@ test.each([44100, 48000, 96000])('log spectrum places tones under the labeled ba
 test.each([44100, 48000, 96000, 192000])('extended treble range respects the sample limit at %i Hz', rate => {
   const dsp = new Analysis(rate)
   const range = { minHz: 20000, maxHz: 96000 }
-  dsp.configure({ ...envelope, ...range })
+  dsp.configure({ ...analysisDefaults, ...range })
   const block = new Float32Array(128)
   const toneHz = rate / 2 * 0.99
   for (let i = 0; i < 32; i++) {
@@ -167,7 +167,7 @@ test('volume follows absolute stereo RMS with 1 ms attack and configurable relea
   block.fill(0)
   dsp.process(block, block, 0.002)
   expect(dsp.values[M.volume]).toBeCloseTo(first * Math.exp(-1 / 20), 5)
-  dsp.configure({ ...frequencies, attackMs: 1, releaseMs: 1 })
+  dsp.configure({ ...analysisDefaults, releaseMs: 1 })
   dsp.process(block, block, 0.003)
   expect(dsp.values[M.volume]).toBeCloseTo(first * Math.exp(-1 / 20 - 1), 5)
   expect(tone(48000, 1500, 0.5, true)[M.volume]).toBeCloseTo(0.5 / Math.SQRT2)
@@ -208,4 +208,78 @@ test('audio-time selection preserves attacks, wraps, avoids future and stale fra
   expect(queue.sample(1.8)[M.time]).toBe(0)
   queue.reset()
   expect(queue.sample(1.5)[M.time]).toBe(0)
+})
+
+test.each([44100, 48000, 96000])('six fixed bands survive retuning the bar display at %i Hz', rate => {
+  const bands = [M.sub, M.upperBass, M.lowMid, M.body, M.presence, M.treble]
+  for (const [i, hz] of [34, 148, 350, 1100, 3000, 8000].entries()) {
+    const dsp = new Analysis(rate)
+    dsp.configure({ ...analysisDefaults, minHz: 5000, maxHz: 12000 })
+    const block = new Float32Array(128)
+    for (let n = 0; n < rate * 0.3; n += block.length) {
+      for (let j = 0; j < block.length; j++) block[j] = 0.07 * sine((n + j) / rate, hz)
+      dsp.process(block, block, (n + block.length) / rate)
+    }
+    const levels = bands.map(band => dsp.values[band])
+    expect(levels[i]).toBeGreaterThan(0.8)
+    expect(Math.max(...levels.filter((_, j) => j !== i))).toBeLessThan(0.22)
+  }
+})
+
+test('waveform contour preserves polarity and wraps with the analysis ring', () => {
+  const wave = tone(48000, 375, 0.4, true).subarray(M.wave, M.spectrum)
+  const quiet = tone(48000, 375, 0.02).subarray(M.wave, M.spectrum)
+  expect(wave).toHaveLength(32)
+  for (let i = 0; i < wave.length; i++) {
+    expect(wave[i]).toBeCloseTo(wave[i % 8], 4)
+    expect(wave[i]).toBeCloseTo(-wave[(i + 4) % 8], 4)
+    expect(wave[i]).toBeCloseTo(quiet[i], 4)
+  }
+  expect(Math.max(...wave)).toBe(1)
+  expect(Math.min(...wave)).toBe(-1)
+})
+
+test('flux reacts to a pitch change at constant level and survives a skipped hop', () => {
+  const frames = analyze(48000, t => 0.4 * sine(t, t < 0.2 ? 750 : 3000))
+  const queue = new Timeline()
+  for (const frame of frames) queue.push(frame)
+  expect(queue.sample(0.19)[M.flux]).toBeLessThan(0.01)
+  expect(queue.sample(0.225)[M.flux]).toBeGreaterThan(0.4)
+  expect(queue.sample(0.245)[M.flux]).toBeLessThan(0.01)
+})
+
+test.each([44100, 48000, 96000])('bass onsets under sustained notes are distinct from high attacks at %i Hz', rate => {
+  const strikes = (signal: (t: number) => number) => {
+    const frames = analyze(rate, signal)
+    return frames.filter((f, i) => f[M.bassTime] && f[M.bassTime] !== frames[i - 1]?.[M.bassTime])
+  }
+  const kick = (t: number, hz: number) => t < 0.2 ? 0 : sine(t - 0.2, hz) * Math.exp(-13 * (t - 0.2))
+  for (const mix of [
+    (t: number) => 0.3 * sine(t, 1300) + 0.085 * kick(t, 70),
+    (t: number) => 0.26 * sine(t, 45) + 0.33 * sine(t, 980) + 0.23 * kick(t, 114),
+  ]) {
+    const hits = strikes(mix).filter(frame => frame[M.bassTime] > 0.1)
+    expect(hits).toHaveLength(1)
+    expect(hits[0][M.bassTime]).toBeGreaterThanOrEqual(0.2)
+    expect(hits[0][M.bassTime]).toBeLessThan(0.218)
+    expect(hits[0][M.bassStrength]).toBeGreaterThanOrEqual(0.29)
+  }
+  expect(strikes(t => 0.55 * sine(t, 29))).toHaveLength(1)
+  expect(strikes(t => 0.4 * kick(t, 7400))).toHaveLength(0)
+})
+
+test('the kick threshold can isolate louder hits without changing the spectrum range', () => {
+  const dsp = new Analysis(48000), block = new Float32Array(128)
+  dsp.configure({ ...analysisDefaults, kickThreshold: 80 })
+  for (let i = 0; i < 48000; i += block.length) {
+    if (i < 24000 && i + block.length >= 24000) dsp.configure(analysisDefaults)
+    for (let j = 0; j < block.length; j++) {
+      const t = (i + j) / 48000, age = t % 0.5 - 0.25
+      block[j] = 0.3 * sine(t, 1300) + (age < 0 ? 0 : 0.085 * sine(age, 70) * Math.exp(-13 * age))
+    }
+    dsp.process(block, block, (i + block.length) / 48000)
+    if (i < 36000) expect(dsp.values[M.bassTime]).toBe(0)
+  }
+  expect(dsp.values[M.bassTime]).toBeCloseTo(0.76, 2)
+  expect(dsp.values[M.maxHz]).toBe(frequencies.maxHz)
 })
