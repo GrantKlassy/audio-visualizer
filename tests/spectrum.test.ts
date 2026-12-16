@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest'
-import { Analysis, envelope } from '../src/audio/analysis'
+import { Analysis } from '../src/audio/analysis'
+import { envelope } from '../src/audio/settings'
 import { columns, Metric } from '../src/audio/metrics'
-import { History, segments } from '../src/graphics/history'
-import { defaults } from '../src/graphics/preset'
+import { History, segments } from '../src/presets/spectrum/history'
+import { defaults } from '../src/presets/spectrum/settings'
 import { View } from '../src/graphics/view'
 
 test.each([28, 38, 48, 65])('%i Hz bass has room to rise from the left edge, including the initial kick', hz => {

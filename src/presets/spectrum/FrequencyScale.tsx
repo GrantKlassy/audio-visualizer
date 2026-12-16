@@ -1,4 +1,4 @@
-import type { FrequencyRange } from '../audio/metrics'
+import type { FrequencyRange } from '../../audio/metrics'
 
 const label = (hz: number) => hz % 1000 === 0 ? hz / 1000 + 'K' : String(hz)
 

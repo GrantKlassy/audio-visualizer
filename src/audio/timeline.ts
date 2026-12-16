@@ -5,19 +5,16 @@ import { Metric } from './metrics'
 export class Timeline {
   private readonly history = new Float32Array(128 * Metric.count)
   private readonly result = new Float32Array(Metric.count)
-  readonly latest = new Float32Array(Metric.count)
   private cursor = 0
   private length = 0
   private lastTime = 0
 
   reset() {
     this.length = this.cursor = this.lastTime = 0
-    this.latest.fill(0)
     this.result.fill(0)
   }
 
   push(frame: Float32Array) {
-    this.latest.set(frame)
     this.history.set(frame, this.cursor)
     this.cursor = (this.cursor + Metric.count) % this.history.length
     this.length = Math.min(this.length + 1, 128)

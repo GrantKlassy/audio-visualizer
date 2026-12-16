@@ -1,12 +1,18 @@
 # audio-visualizer · [GitHub Pages](https://grantklassy.github.io/audio-visualizer/)
 
-1. Start music in another app.
-2. Choose **Share system audio** or press **Space**. In the browser's picker, select **Entire Screen**, turn on **system audio** and confirm.
-3. Use **Stop** to end sharing. It remains available when you hide the controls.
+## Choose an input
 
-System audio is the only input. [The browser requires a gesture and fresh permission each time you start sharing](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia#security). A full refresh ends the share. Keep the page open to switch apps, hide controls, change settings or go fullscreen without a new prompt. The browser and operating system decide whether system audio is available. If the picker has no audio switch for an entire screen, try another supported browser or device.
+**Desktop** — Start music in another app. Choose **Share system audio** or press **Space**. In the browser's picker, select **Entire Screen**, turn on **system audio** and confirm. [The browser requires a gesture and fresh permission for each share](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia#security). The browser and operating system decide whether the audio option is available.
 
-The browser requires a video track for display capture. The app stops it immediately without reading any frames. It rejects tab and window selections when the browser reports the surface type. Audio stays on the device. The visualizer never records, uploads or plays it back.
+**iPhone and iPad** — Tap **Use microphone** and allow access to visualize sound in the room. For music, try a nearby speaker. [Safari on iOS can show a screen picker without providing system audio](https://github.com/mdn/browser-compat-data/blob/main/api/MediaDevices.json#L138-L236). This site skips that picker on iOS. The microphone cannot access the internal stream from other apps.
+
+**Stop** remains available when the controls are hidden. Changing the visualization, hiding the controls and going fullscreen keep the same capture session. Refreshing the page ends it.
+
+Audio stays on the device. The visualizer never records, uploads or plays it back. Display capture requires a video track. The app stops it immediately without reading any frames and rejects tab and window selections when the browser reports the surface type. Microphone capture requests audio only.
+
+## Switch visualizations
+
+Open **Settings → Visualization** to switch between **Spectrum** and **Volume (RMS)**. Both use the same LED display. Volume shows the absolute stereo RMS envelope in one bar. Switching back restores the previous spectrum bar count and frequency range. You can also change **Bars** to 1 to enter Volume or raise it to return to Spectrum.
 
 ## Reading the spectrum
 
@@ -14,7 +20,7 @@ The front view starts with 96 LED bars. Bass is on the left, treble on the right
 
 **Scroll, pinch or drag** to see the spectrum in 3D. **Right-drag**, **Shift-drag** or move two fingers together to pan without changing the angle, even in the front view. The nearest row shows the current levels. Each older row represents another 50 ms at the default speed. Earlier levels fade to cyan and violet. The number of visible rows adapts to the device. Press **0** or the center button between − and + to return to the front view.
 
-Before sharing, a fixed pattern lets you explore the display in silence. Starting capture clears the pattern. Stopping clears the live history and restores the pattern.
+Before capture, a fixed pattern lets you explore the display in silence. Starting capture clears the pattern. Stopping clears the live history and restores the pattern.
 
 | Meter | Range | What to watch |
 | --- | --- | --- |
@@ -24,7 +30,7 @@ Before sharing, a fixed pattern lets you explore the display in silence. Startin
 
 | Shortcut | Action |
 | --- | --- |
-| Space | Request sharing, cancel a pending request or stop sharing when no control has focus |
+| Space | Start capture, cancel a pending request or stop capture when no control has focus |
 | Arrow keys | Rotate and tilt |
 | Shift + arrow keys | Pan |
 | + and − | Zoom in and out |
@@ -60,7 +66,7 @@ Use Node 26 and npm. Local development and GitHub Actions share the exact Node v
 ```sh
 nvm install
 npm ci
-npx playwright install --with-deps chromium
+npx playwright install --with-deps chromium webkit
 npm run dev
 ```
 
@@ -74,28 +80,38 @@ AudioWorklet and capture need a secure context. Use localhost on the development
 | `npm test` | Run deterministic Vitest checks for DSP, timing and quality adaptation |
 | `npm run build` | Type-check and produce the static `dist/` directory |
 | `npm run preview` | Serve the last build locally |
-| `npm run test:e2e` | Test the last build under the Pages subpath in Playwright Chromium |
+| `npm run test:e2e` | Test the last build under the Pages subpath in Chromium and WebKit |
 | `npm run profile` | Profile the last build in visible Chromium using the available graphics device |
 | `npm run profile -- --software` | Profile the front view with headless Chromium and SwiftShader |
 | `npm run profile -- --software --3d` | Repeat with the 3D history visible. Omit `--software` for visible Chromium |
 | `npm run profile -- --software --3d --bars=200` | Measure the maximum bar count in 3D |
 
-Build before running browser tests or profiles. Playwright supplies synthetic streams and controlled permission responses. No test needs a real screen share or speaker output. The browser suite checks the emitted worklet, both rendering paths, frequency separation in actual rendered frames, permission and failure states, late grants, teardown, visibility changes, context recovery and touch controls.
+Build before running browser tests or profiles. Playwright supplies synthetic streams and controlled permission responses. No test needs a real screen share, microphone or speaker output. The WebKit tests use an emulated iPhone and a synthetic microphone stream. The browser suite checks the emitted worklet, both rendering paths, frequency separation in actual rendered frames, permission and failure states, late grants, teardown, visibility changes, context recovery and touch controls.
 
 ## Architecture
 
 | Module | Responsibility |
 | --- | --- |
-| `src/audio/engine.ts`, `capture.ts` | Request system audio, own one interactive AudioContext per share and release resources on cancellation, late grants, failure or stop |
-| `src/audio/analysis.worklet.ts` | Run the DSP on incoming blocks and send timestamped features through a worklet with no outputs |
-| `src/audio/analysis.ts`, `fft.ts` | Measure peak and RMS, detect full-band and bass attacks, transform overlapping windows and normalize band energy |
-| `src/audio/timeline.ts` | Select features at or before the requested audio time and preserve short impulses between frames |
-| `src/graphics/renderer.ts`, `visualizer.ts` | Initialize Three.js WebGPURenderer, handle fallback and recovery, run a single animation loop and pass features to the preset and meters |
-| `src/graphics/spectrum.ts` | Render the LED columns and perspective grid with instanced geometry and portable TSL |
-| `src/graphics/history.ts` | Group frequencies, map kicks to the bass range and keep a bounded history of heights |
-| `src/graphics/view.ts` | Handle pan, zoom, touch gestures and keyboard navigation |
-| `src/graphics/performance.ts`, `diagnostics.ts` | Manage frame pacing, adaptive resolution, density and development instrumentation |
-| `src/ui/` | Render accessible React controls and handle sharing, fullscreen, touch and keyboard interaction |
+| `src/audio/capture.ts` | Choose the input, request permission and retain one live audio track |
+| `src/audio/engine.ts`, `graph.ts` | Own capture state, the interactive AudioContext and the zero-output worklet connection |
+| `src/audio/analysis.worklet.ts`, `analysis.ts` | Process incoming blocks and publish timestamped measurements |
+| `src/audio/signal.ts` | Measure peak and RMS, filter samples and detect full-band and bass attacks |
+| `src/audio/spectral.ts`, `fft.ts`, `levels.ts` | Transform overlapping windows, normalize energy and apply attack and release |
+| `src/audio/metrics.ts`, `timeline.ts` | Define the feature format and select one frame at the audio clock, preserving short impulses |
+| `src/graphics/renderer.ts`, `visualizer.ts` | Own the renderer, display loop, preset lifetime and resize handling |
+| `src/graphics/view.ts`, `performance.ts`, `diagnostics.ts` | Handle navigation, frame budgets and development instrumentation |
+| `src/presets/spectrum/` | Own the LED scene, shaders, camera, history, settings, scale and React controls for the two readouts |
+| `src/ui/` | Bind capture, the viewport, shared meters, settings and the visualization selector |
+
+### Adding a visualization
+
+1. Implement [`Preset`](src/graphics/preset.ts) in its own directory under `src/presets/`. Own the scene, camera and GPU resources. Fit the scene in `resize` and release resources in `dispose`.
+2. In `update`, read the [`AudioFrame`](src/audio/metrics.ts) passed to the preset. The renderer samples the timeline once and shares that frame with the meters. Treat the feature buffer as read-only and valid until the next frame. Copy only the measurements needed for visual history.
+3. Register a [`Visualization`](src/ui/visualizations.ts) with a stable factory, controls, accessible description and optional overlay. Keep preset-specific state with the preset. See the [LED modes](src/presets/spectrum/modes.tsx) for a working example.
+
+The viewport applies the most recent selection on the next visible frame. A different factory replaces and disposes the old scene while retaining the renderer, canvas, view, audio clock and capture graph. Modes with the same factory reuse the scene. Changing bar count, sensitivity, gap, history speed or bass punch affects only the display. Only explicit edits to analysis settings and a reset configure the worklet.
+
+### Signal processing and rendering
 
 The worklet measures attacks every block. Two low-pass stages at 165 Hz track fast bass changes independently of the FFT. A rise above the recent bass level and a fraction of the input peak triggers a pulse centered at 55 Hz. It follows the release control up to 70 ms. Band normalization also accounts for the full mix so a faint overtone stays faint.
 
@@ -115,20 +131,22 @@ Open `/?stats` during development. Use `/?backend=webgl&stats` for the forced fa
 
 Signal tests check the timing of a known impulse, fast bass attacks, sustained notes, stereo volume and the shape of the low end at 200 bars. Browser tests count rendered bar slots, measure lit pixels around 48 Hz and 8 kHz and retune the range during one share. They also verify right-drag panning, rotation, zoom, reset and touch gestures across orientation changes.
 
-For physical timing, feed repeated known bass impulses into the system output and use a synchronized audio and light measurement to compare the impulse with the rise of the left bars. Report the source, device, refresh rate, browser, backend, median and tail latency. Separate OS capture, DSP windows, message delivery, frame scheduling, GPU submission, compositor and display scanout. Audio output buffering and Bluetooth can shift perceived sync. The overlay measures only the time from the detected block's end to CPU submission.
+For physical timing, feed repeated known bass impulses into the system output and use a synchronized audio and light measurement to compare the impulse with the rise of the left bars. Report the source, device, refresh rate, browser, backend, median and tail latency. Separate OS capture, DSP windows, message delivery, frame scheduling, GPU submission, compositor and display scanout. Audio output buffering and Bluetooth can shift perceived sync. The onset value measures only the time from the detected block's end to the frame's audio sample.
 
 The targets are 120+ FPS on capable desktops, 60–120 FPS on capable phones and under 30 ms reaction where the source and hardware permit. A production smoke profile used Linux Chromium 160.0.8195.19 on a Ryzen 7 9800X3D host with SwiftShader, 1080 × 720, automatic quality and a synthetic stream of 48 Hz bass pulses, midrange and treble. Each path warmed up for six seconds and sampled animation-frame intervals for eight seconds. The 3D runs used a centered 1.49× zoom.
 
 | Software backend | View | FPS | Mean | Standard deviation | P95 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| WebGPU | Front, 96 bars | 60.0 | 16.7 ms | 0.06 ms | 16.7 ms |
-| WebGL2 | Front, 96 bars | 60.0 | 16.7 ms | 0.05 ms | 16.7 ms |
-| WebGPU | 3D, 96 bars | 54.1 | 18.5 ms | 5.4 ms | 33.3 ms |
-| WebGL2 | 3D, 96 bars | 41.8 | 23.9 ms | 20.7 ms | 83.3 ms |
-| WebGPU | 3D, 200 bars | 55.6 | 18.0 ms | 4.9 ms | 33.3 ms |
-| WebGL2 | 3D, 200 bars | 56.6 | 17.7 ms | 5.8 ms | 16.8 ms |
+| WebGPU | Front, 96 bars | 60.0 | 16.7 ms | 0.06 ms | 16.8 ms |
+| WebGL2 | Front, 96 bars | 60.0 | 16.7 ms | 0.06 ms | 16.8 ms |
+| WebGPU | 3D, 96 bars | 57.9 | 17.3 ms | 3.1 ms | 16.8 ms |
+| WebGL2 | 3D, 96 bars | 53.5 | 18.7 ms | 10.1 ms | 33.3 ms |
+| WebGPU | 3D, 200 bars | 40.4 | 24.7 ms | 9.3 ms | 33.4 ms |
+| WebGL2 | 3D, 200 bars | 51.6 | 19.4 ms | 13.2 ms | 33.3 ms |
 
-Automatic quality can drop history rows sooner at higher bar counts, so the 3D runs can cover different depths. These software-rendered callback intervals cannot establish hardware GPU throughput or end-to-end latency. Physical desktop and mobile checks remain for the real permission flow, system audio availability, output routing, display refresh rate, battery and thermal behavior, touch targets, orientation, safe areas, interruptions and context recovery.
+The maximum workload varied between runs. A second 200-bar run measured 50.0 FPS on WebGPU and 41.7 FPS on WebGL2, with 95th-percentile intervals of 33.4 and 66.7 ms. The previous commit (`24b6d96`) measured 49.3 and 49.6 FPS respectively on the same host, with 95th-percentile intervals of 33.4 and 50.0 ms.
+
+Automatic quality can drop history rows sooner at higher bar counts, so the 3D runs can cover different depths. These software-rendered callback intervals cannot establish hardware GPU throughput or end-to-end latency. Physical desktop and mobile checks remain for the real permission flow, iOS microphone behavior, system audio availability, output routing, display refresh rate, battery and thermal behavior, touch targets, orientation, safe areas, interruptions and context recovery.
 
 ## Publishing
 

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { Analysis, envelope, longSize } from '../src/audio/analysis'
+import { Analysis } from '../src/audio/analysis'
+import { envelope, longSize } from '../src/audio/settings'
 import { Spectrum } from '../src/audio/fft'
 import { centerHz, columns, frequencies, Metric as M } from '../src/audio/metrics'
 import { Timeline } from '../src/audio/timeline'

@@ -1,25 +1,18 @@
 import {
-  BoxGeometry, DataTexture, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial,
-  PerspectiveCamera, PlaneGeometry, RedFormat, Scene,
+  BoxGeometry, type DataTexture, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial,
+  PlaneGeometry,
 } from 'three/webgpu'
 import {
   cameraProjectionMatrix, cameraViewMatrix, float, fract, fwidth, instanceIndex, mix, normalGeometry,
   positionGeometry, smoothstep, step, textureLoad, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl'
-import { columns } from '../audio/metrics'
-import { History, rows, segments } from './history'
-import type { Preset } from './preset'
+import { segments } from './history'
+import { stageWidth } from './camera'
 
-const scalar = (value: number) => uniform(value)
+export const scalar = (value: number) => uniform(value)
 type Scalar = ReturnType<typeof scalar>
-const stageWidth = 48
-const span = stageWidth / 0.88
 
-function approach(current: number, target: number, ease: number) {
-  return Math.abs(target - current) < 0.0001 ? target : current + (target - current) * ease
-}
-
-function towers(data: DataTexture, height: Scalar, reveal: Scalar, phase: Scalar, width: Scalar, gap: Scalar, spacing: Scalar) {
+export function towers(data: DataTexture, height: Scalar, reveal: Scalar, phase: Scalar, width: Scalar, gap: Scalar, spacing: Scalar) {
   const cube = new BoxGeometry()
   const geometry = new InstancedBufferGeometry()
   geometry.setIndex(cube.index)
@@ -84,7 +77,7 @@ function towers(data: DataTexture, height: Scalar, reveal: Scalar, phase: Scalar
 }
 
 // Grid lines share the towers' perspective and depth buffer.
-function floorGrid(height: Scalar, reveal: Scalar) {
+export function floorGrid(height: Scalar, reveal: Scalar) {
   const material = new MeshBasicNodeMaterial()
   const floor = new Mesh(new PlaneGeometry(160, 160), material)
   floor.frustumCulled = false
@@ -97,81 +90,4 @@ function floorGrid(height: Scalar, reveal: Scalar) {
   const fade = smoothstep(12, 58, p.length()).oneMinus()
   material.fragmentNode = vec4(vec3(0.065, 0.29, 0.18).mul(wire).mul(fade).mul(reveal), 1)
   return floor
-}
-
-export function createSpectrum(): Preset {
-  const scene = new Scene()
-  const camera = new PerspectiveCamera(42, 1, 0.1, 800)
-  const motion = matchMedia('(prefers-reduced-motion: reduce)')
-  const history = new History()
-  const data = new DataTexture(history.data, columns, rows, RedFormat)
-  const height = scalar(1), reveal = scalar(0), phase = scalar(1)
-  const count = scalar(1), gap = scalar(0), spacing = scalar(1)
-  const bars = towers(data, height, reveal, phase, count, gap, spacing)
-  const floor = floorGrid(height, reveal)
-  scene.add(bars, floor)
-  let distance = 0, flatHeight = 0, budget = columns * rows
-  let x = 0, y = 0, zoom = 1
-  let offsetX = 0, offsetY = 0
-  let resized = true
-
-  return {
-    scene, camera,
-    resize(width, pixelsHigh, instances) {
-      resized = true
-      camera.aspect = width / pixelsHigh
-      camera.updateProjectionMatrix()
-      flatHeight = span * 0.52 / camera.aspect
-      distance = span / camera.aspect / (2 * Math.tan(camera.fov * Math.PI / 360))
-      budget = instances
-    },
-    update(dt, features, display, view, live) {
-      const changed = history.update(features, display, live)
-      if (!changed && !resized && x === view.x && y === view.y && zoom === view.zoom &&
-        offsetX === view.offsetX && offsetY === view.offsetY && gap.value === display.barGap / 100) return false
-      resized = false
-      if (changed) data.needsUpdate = true
-      count.value = display.bars
-      gap.value = display.barGap / 100
-      phase.value = history.phase
-      const ease = motion.matches ? 1 : 1 - Math.exp(-dt * 17)
-      x = approach(x, view.x, ease)
-      y = approach(y, view.y, ease)
-      zoom = approach(zoom, view.zoom, ease)
-      const travel = Math.abs(Math.log(zoom)) * 3.5 + Math.hypot(x, y) * 2.4
-      const open = travel < 0.003 ? 0 : Math.min(1, travel)
-      reveal.value = open
-      height.value = flatHeight - open * Math.max(0, flatHeight - 26)
-      // Always draw the full live row. Spend the remaining vertex budget
-      // on complete history rows so the cost stays bounded at 200 bars.
-      const visibleRows = Math.min(rows, Math.floor(budget / display.bars))
-      spacing.value = Math.min(3, Math.max(1, 24 / visibleRows))
-      bars.geometry.instanceCount = display.bars * (1 + Math.floor((visibleRows - 1) * open))
-      floor.visible = open > 0
-
-      const yaw = x * 0.84 - 0.34 * open
-      const pitch = open * (0.73 - 0.41 * y)
-      const tx = -x * stageWidth * 0.38
-      const ty = y * height.value * 0.52
-      const radius = distance / zoom
-      const horizontal = radius * Math.cos(pitch)
-      const tz = Math.max(-open * 9, 0.5 - Math.cos(yaw) * horizontal)
-      camera.position.set(tx + Math.sin(yaw) * horizontal, ty + radius * Math.sin(pitch),
-        tz + Math.cos(yaw) * horizontal)
-      camera.lookAt(tx, ty, tz)
-      // Apply screen-plane movement after orbiting to keep the viewing angle.
-      offsetX = view.offsetX
-      offsetY = view.offsetY
-      camera.translateX(-offsetX * span)
-      camera.translateY(offsetY * span / camera.aspect)
-      return true
-    },
-    dispose() {
-      data.dispose()
-      for (const part of [bars, floor]) {
-        part.geometry.dispose()
-        part.material.dispose()
-      }
-    },
-  }
 }

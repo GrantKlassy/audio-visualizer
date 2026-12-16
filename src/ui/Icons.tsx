@@ -1,4 +1,5 @@
 const strokes = {
+  mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6',
   sound: 'M2 10v4m4-8v12m4-15v18m4-14v10m4-12v14m4-9v4',
   minus: 'M5 12h14',
   plus: 'M5 12h14M12 5v14',

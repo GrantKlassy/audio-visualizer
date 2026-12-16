@@ -1,4 +1,7 @@
-import { defineConfig } from '@playwright/test'
+import { defineConfig, devices } from '@playwright/test'
+
+const port = Number(process.env.VISUALIZER_TEST_PORT ?? 4197)
+const baseURL = `http://127.0.0.1:${port}/audio-visualizer/`
 
 export const softwareArgs = [
   '--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
@@ -12,12 +15,15 @@ export default defineConfig({
   expect: { timeout: 12_000 },
   retries: process.env.CI ? 1 : 0,
   use: {
-    baseURL: 'http://127.0.0.1:4197/audio-visualizer/',
+    baseURL,
     viewport: { width: 940, height: 630 },
-    launchOptions: { args: softwareArgs },
   },
+  projects: [
+    { name: 'chromium', testIgnore: 'ios.spec.ts', use: { browserName: 'chromium', launchOptions: { args: softwareArgs } } },
+    { name: 'webkit', testMatch: 'ios.spec.ts', use: { ...devices['iPhone 13'], browserName: 'webkit' } },
+  ],
   webServer: {
-    command: 'npm run preview -- --host 127.0.0.1 --port 4197 --strictPort --base /audio-visualizer/',
-    url: 'http://127.0.0.1:4197/audio-visualizer/',
+    command: `npm run preview -- --host 127.0.0.1 --port ${port} --strictPort --base /audio-visualizer/`,
+    url: baseURL,
   },
 })

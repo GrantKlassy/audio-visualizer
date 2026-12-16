@@ -1,29 +1,32 @@
 import type { WebGPURenderer } from 'three/webgpu'
-import type { AudioEngine } from '../audio/engine'
-import { Metric } from '../audio/metrics'
-import { report } from './diagnostics'
+import type { AudioFrame, Features } from '../audio/metrics'
+import { diagnostics } from './diagnostics'
 import { FramePacing } from './performance'
-import type { DisplaySettings, Preset } from './preset'
+import type { Preset, PresetFactory } from './preset'
 import { bindView, type View } from './view'
 import { createRenderer } from './renderer'
 
-export interface Settings {
+interface Options {
   view: View
-  display: DisplaySettings
+  sample: () => AudioFrame
+  showLevels: (features: Features) => void
+  fail: () => void
+  stats: HTMLElement | null
+  fallback: boolean
 }
 
-export function visualize(
-  canvas: HTMLCanvasElement, audio: AudioEngine, settings: Settings, createPreset: () => Preset,
-  fail: () => void, stats: HTMLElement | null, showLevels: (metrics: Float32Array) => void, fallback: boolean,
-) {
+// One canvas, renderer and display loop for the lifetime of the viewport.
+// Only the selected preset owns scene-specific resources and settings.
+export function visualize(canvas: HTMLCanvasElement, options: Options) {
+  const { view, sample, showLevels, fail, stats, fallback } = options
   const pacing = new FramePacing(matchMedia('(pointer: coarse)').matches)
-  const query = new URLSearchParams(location.search)
-  const forceGL = fallback || query.get('backend') === 'webgl'
+  const forceGL = fallback || new URLSearchParams(location.search).get('backend') === 'webgl'
+  const report = import.meta.env.DEV && stats ? diagnostics(stats, pacing) : undefined
   let renderer: WebGPURenderer | undefined
+  let selected: PresetFactory | undefined, active: PresetFactory | undefined
   let preset: Preset | undefined
   let disposed = false, failed = false, resize = true
-  let last = 0, lastReport = 0, lastOnset = 0, onsetAge = -1
-  let exploring = false
+  let last = 0, exploring = false
 
   const observer = new ResizeObserver(() => { resize = true })
   observer.observe(canvas)
@@ -31,15 +34,14 @@ export function visualize(
     last = 0
     pacing.reset()
   }
-  const unbindView = bindView(canvas, settings.view)
+  const unbindView = bindView(canvas, view)
   document.addEventListener('visibilitychange', reset)
 
-  function fit(gpu: WebGPURenderer, scene: Preset) {
+  function fit(gpu: WebGPURenderer) {
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight)
-    const { dpr, instances, pixels } = pacing.budget
+    const { dpr, pixels } = pacing.budget
     const scale = Math.min(dpr, window.devicePixelRatio, Math.sqrt(pixels / (w * h)), 4096 / Math.max(w, h))
     gpu.setSize(Math.round(w * scale), Math.round(h * scale), false)
-    scene.resize(canvas.width, canvas.height, instances)
     resize = false
   }
 
@@ -51,36 +53,36 @@ export function visualize(
   }
 
   function frame(now: number) {
-    if (document.hidden || disposed || failed || !renderer || !preset) return
+    if (document.hidden || disposed || failed || !renderer || !selected) return
     try {
-      const start = import.meta.env.DEV ? performance.now() : 0
+      const start = report ? performance.now() : 0
       const ms = last ? now - last : 0
       last = now
-      if (pacing.frame(ms) || resize) fit(renderer, preset)
-      const metrics = audio.sample()
-      const { view, display } = settings
-      const moved = view.x !== 0 || view.y !== 0 || view.offsetX !== 0 || view.offsetY !== 0 || Math.abs(view.zoom - 1) > 0.001
+      const resized = pacing.frame(ms) || resize
+      if (resized) fit(renderer)
+      // Coalesce selections during initialization, backgrounding or a single
+      // frame. Always fit and draw the incoming scene before it can go idle.
+      const switched = active !== selected
+      if (switched || !preset) {
+        const next = selected()
+        preset?.dispose()
+        preset = next
+        active = selected
+      }
+      if (resized || switched) preset.resize(canvas.width, canvas.height, pacing.budget.instances)
+      const moved = view.exploring
       if (exploring !== moved) {
         exploring = moved
         canvas.toggleAttribute('data-exploring', moved)
       }
-      const render = preset.update(Math.min(ms / 1000, 0.08), metrics, display, view, audio.getStatus().sharing)
-      if (render) renderer.render(preset.scene, preset.camera)
+      const audio = sample()
+      const render = preset.update(Math.min(ms / 1000, 0.08), audio, view)
+      if (render || switched || resized) renderer.render(preset.scene, preset.camera)
       if (!canvas.dataset.ready) {
         canvas.dataset.ready = 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL2'
       }
-      showLevels(metrics)
-      if (import.meta.env.DEV && stats && !stats.hidden) {
-        const onset = metrics[Metric.onsetTime]
-        if (onset !== lastOnset) {
-          lastOnset = onset
-          onsetAge = onset ? 1000 * (audio.clock - onset) : -1
-        }
-        if (now - lastReport > 400) {
-          stats.textContent = report(renderer, pacing, audio, performance.now() - start, onsetAge)
-          lastReport = now
-        }
-      }
+      showLevels(audio.features)
+      report?.(renderer, audio, now, start)
     } catch {
       onFailure()
     }
@@ -91,17 +93,22 @@ export function visualize(
     renderer = gpu
     renderer.onDeviceLost = onFailure
     renderer.onError = onFailure
-    preset = createPreset()
     return renderer.setAnimationLoop(frame)
   }).catch(onFailure)
 
-  return () => {
-    disposed = true
-    observer.disconnect()
-    unbindView()
-    document.removeEventListener('visibilitychange', reset)
-    void renderer?.setAnimationLoop(null)
-    preset?.dispose()
-    void renderer?.dispose()
+  return {
+    select(factory: PresetFactory) {
+      selected = factory
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      observer.disconnect()
+      unbindView()
+      document.removeEventListener('visibilitychange', reset)
+      void renderer?.setAnimationLoop(null)
+      preset?.dispose()
+      void renderer?.dispose()
+    },
   }
 }

@@ -1,5 +1,5 @@
 import type { Ref } from 'react'
-import { Metric } from '../audio/metrics'
+import { Metric, type Features } from '../audio/metrics'
 
 const bands = [
   { label: 'Bass', range: '20–240 Hz', metric: Metric.bass },
@@ -17,7 +17,7 @@ export function Bands({ ref, hidden }: { ref: Ref<HTMLDivElement>, hidden: boole
 // Drive the small level indicators from the same audio-time sample as the scene.
 export function bindMeters(group: HTMLDivElement) {
   const meters = group.querySelectorAll('meter')
-  return (metrics: Float32Array) => {
+  return (metrics: Features) => {
     if (group.hidden) return
     for (let i = 0; i < bands.length; i++) {
       const { metric } = bands[i]

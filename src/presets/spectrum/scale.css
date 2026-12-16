@@ -1,0 +1,28 @@
+.scale {
+  position: absolute;
+  top: 72.1%;
+  left: 6%;
+  right: 6%;
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+  user-select: none;
+}
+.scale span { position: absolute; translate: -50%; text-align: center; }
+.scale .volume { left: 50%; text-transform: uppercase; letter-spacing: 1px; }
+.scale span::before { content: ""; display: block; width: 1px; height: 7px; margin: 9px auto 7px; background: #697469; }
+.scale small { position: absolute; left: calc(100% + 4ch); top: 23px; font-size: inherit; }
+canvas[data-exploring] ~ .scale { visibility: hidden; }
+
+@media (max-width: 760px), (max-height: 560px) {
+  .scale { font-size: 10px; }
+}
+@media (max-width: 880px) {
+  .scale small { display: none; }
+}
+@media (max-width: 620px) {
+  .scale .tick:nth-child(even), .scale .tick:nth-last-child(3) { visibility: hidden; }
+}
+@media (max-height: 740px) and (max-width: 620px), (max-height: 560px) {
+  .scale { display: none; }
+}

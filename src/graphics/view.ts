@@ -9,6 +9,10 @@ export class View {
   offsetY = 0
   zoom = 1
 
+  get exploring() {
+    return this.x !== 0 || this.y !== 0 || this.offsetX !== 0 || this.offsetY !== 0 || Math.abs(this.zoom - 1) > 0.001
+  }
+
   orbit(x: number, y: number) {
     this.x = clamp(this.x + x * 2 / this.zoom, 1)
     this.y = clamp(this.y + y * 2 / this.zoom, 1)
@@ -83,7 +87,8 @@ export function bindView(canvas: HTMLCanvasElement, view: View) {
       event.clientY / canvas.clientHeight * 2 - 1)
   }
   function key(event: KeyboardEvent) {
-    if (event.ctrlKey || event.altKey || event.metaKey || event.target instanceof HTMLInputElement) return
+    if (event.ctrlKey || event.altKey || event.metaKey ||
+      event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return
     const move = event.shiftKey ? 'pan' : 'orbit'
     switch (event.key) {
       case '+': case '=': view.scale(1.2); break

@@ -13,3 +13,13 @@ export const Metric = {
   blocks: 8, frames: 9, shortFFTs: 10, longFFTs: 11, onsetTime: 12, punch: 13,
   volume: 14, minHz: 15, maxHz: 16, spectrum: 17, count: 17 + columns,
 } as const
+
+// Borrowed until the next sample. Consumers can read the same values without
+// owning the worklet, the timeline or a copy of the feature vector.
+export type Features = ArrayLike<number>
+export interface AudioFrame {
+  readonly features: Features
+  readonly live: boolean
+  readonly clock: number
+  readonly rate: number
+}

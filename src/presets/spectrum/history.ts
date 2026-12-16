@@ -1,5 +1,5 @@
-import { centerHz, columns, frequencies, Metric } from '../audio/metrics'
-import type { DisplaySettings } from './preset'
+import { centerHz, columns, frequencies, Metric, type Features } from '../../audio/metrics'
+import type { SpectrumSettings } from './settings'
 
 export const segments = 32
 export const rows = 64
@@ -42,7 +42,7 @@ export class History {
     }
   }
 
-  update(features: Float32Array, display: DisplaySettings, live: boolean) {
+  update(features: Features, display: SpectrumSettings, live: boolean) {
     const { bars, minHz, maxHz, sensitivity, bassPunch, historySpeed } = display
     const retuned = this.minHz !== minHz || this.maxHz !== maxHz
     const resized = this.bars !== bars || retuned
