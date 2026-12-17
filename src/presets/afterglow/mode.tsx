@@ -1,14 +1,21 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { analysisDefaults } from '../../audio/settings'
-import type { AnalysisControls } from '../../ui/useAudio'
+import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useStored } from '../../ui/useStored'
 import { Slider } from '../../ui/Slider'
 import type { Visualization } from '../../ui/visualizations'
 import { createAfterglow } from './preset'
 import { paletteNames } from './score'
 import { debugDefaults, defaults, type Settings } from './settings'
 
-export function useAfterglow(analysis: AnalysisControls): Visualization {
-  const [settings, change] = useState<Settings>(defaults)
+const initial: Settings = {
+  ...defaults, fullMotion: false, debug: import.meta.env.DEV ? debugDefaults : undefined,
+}
+
+export function useAfterglow(): Visualization {
+  const [settings, change] = useStored('afterglow', initial, {
+    sensitivity: [0, 200], punch: [0, 200], decay: [80, 450], shake: [0, 200], weight: [0, 200],
+    shockwave: [0, 200], travel: [0, 100], speed: [0, 200], twist: [0, 200], waveform: [0, 200],
+    glow: [0, 200], detail: [25, 100], palette: [-1, paletteNames.length - 1], tempo: [50, 200],
+  })
   const display = useRef(settings)
   const preview = useRef(false)
   useLayoutEffect(() => { display.current = settings }, [settings])
@@ -28,29 +35,23 @@ export function useAfterglow(analysis: AnalysisControls): Visualization {
     id: 'afterglow', name: 'Afterglow', create,
     description: 'Afterglow. Luminous waveform ribbons spiral into a tunnel of past sound.',
     reset: () => {
-      change(defaults)
-      return { kickThreshold: analysisDefaults.kickThreshold }
+      change(initial)
+      return {}
     },
     preview: previewKick,
     controls: <>
-      <div className="section-title">
-        <h2>Bass</h2>
-        <button className="preview" onClick={previewKick} title="Preview the motion without playing audio (K)">
-          Preview kick <kbd>K</kbd>
-        </button>
-      </div>
-      <div className="switches reduced">
-        <label><input type="checkbox" checked={!!settings.fullMotion}
-          onChange={e => change({ ...settings, fullMotion: e.target.checked })}/>
-          Allow full motion and shake despite system preference</label>
-      </div>
-      {slider('punch', 'Bass punch')}
-      {slider('decay', 'Kick decay', 450, 80, ' ms')}
-      {slider('shake', 'Camera shake')}
-      {slider('weight', 'Sustained bass')}
-      {slider('shockwave', 'Shockwave')}
-      <Slider name="Kick threshold" value={analysis.settings.kickThreshold} min={8} max={90}
-        change={kickThreshold => analysis.configure({ kickThreshold })}/>
+      <details open><summary>Bass &amp; recoil</summary>
+        <div className="switches reduced">
+          <label><input type="checkbox" checked={!!settings.fullMotion}
+            onChange={e => change({ ...settings, fullMotion: e.target.checked })}/>
+            Allow full motion and shake despite system preference</label>
+        </div>
+        {slider('punch', 'Bass punch')}
+        {slider('decay', 'Kick decay', 450, 80, ' ms')}
+        {slider('shake', 'Camera shake')}
+        {slider('weight', 'Sustained bass')}
+        {slider('shockwave', 'Shockwave')}
+      </details>
       <details>
         <summary>Motion &amp; detail</summary>
         {slider('travel', 'Camera travel', 100)}

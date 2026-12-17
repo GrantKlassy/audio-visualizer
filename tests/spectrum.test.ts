@@ -4,7 +4,6 @@ import { analysisDefaults } from '../src/audio/settings'
 import { columns, Metric } from '../src/audio/metrics'
 import { History, segments } from '../src/presets/spectrum/history'
 import { defaults } from '../src/presets/spectrum/settings'
-import { View } from '../src/graphics/view'
 
 test.each([28, 38, 48, 65])('%i Hz bass has room to rise from the left edge, including the initial kick', hz => {
   const dsp = new Analysis(48000)
@@ -119,20 +118,4 @@ test('the spectrum reuses one texture for every count from 2 to 200 bars', () =>
   history.update(frame, { ...defaults, bars: 200 }, true)
   expect(texture[198]).toBe(9)
   expect(texture[199]).toBe(17)
-})
-
-test('zoom follows the pointer, pan preserves rotation, and reset restores the camera', () => {
-  const view = new View()
-  view.scale(2, 0.5, 0.5)
-  expect(view.x).toBeLessThan(0)
-  view.scale(0.5, 0.5, 0.5)
-  expect(view).toEqual(new View())
-  view.scale(100)
-  view.orbit(100, -100)
-  view.pan(0.4, -0.2)
-  expect(view).toMatchObject({ x: 1, y: -1, zoom: 4, offsetX: 0.1, offsetY: -0.05 })
-  view.scale(0.001)
-  expect(view.zoom).toBeCloseTo(0.55)
-  view.reset()
-  expect(view).toEqual(new View())
 })

@@ -1,9 +1,6 @@
 const strokes = {
   mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6',
   sound: 'M2 10v4m4-8v12m4-15v18m4-14v10m4-12v14m4-9v4',
-  minus: 'M5 12h14',
-  plus: 'M5 12h14M12 5v14',
-  reset: 'M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M10 10h4v4h-4z',
   sliders: 'M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm8 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
   full: 'M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4',
   exit: 'M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5',

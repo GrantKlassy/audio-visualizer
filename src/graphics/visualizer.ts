@@ -1,12 +1,13 @@
 import type { WebGPURenderer } from 'three/webgpu'
 import type { AudioFrame } from '../audio/metrics'
 import { diagnostics } from './diagnostics'
-import { FramePacing } from './performance'
+import { FramePacing, renderDefaults, type RenderSettings } from './performance'
 import type { Preset, PresetFactory } from './preset'
 import { bindView, type View } from './view'
 import { createRenderer } from './renderer'
 
 interface Options {
+  render?: { current: RenderSettings }
   view: View
   sample: () => AudioFrame
   fail: () => void
@@ -26,6 +27,7 @@ export function visualize(canvas: HTMLCanvasElement, options: Options) {
   let preset: Preset | undefined
   let disposed = false, failed = false, resize = true
   let last = 0, exploring = false
+  let pixelSize = 0, dpr = 0, quality = -1, deviceScale = 0
 
   const observer = new ResizeObserver(() => { resize = true })
   observer.observe(canvas)
@@ -38,9 +40,12 @@ export function visualize(canvas: HTMLCanvasElement, options: Options) {
 
   function fit(gpu: WebGPURenderer) {
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight)
-    const { dpr, pixels } = pacing.budget
-    const scale = Math.min(dpr, window.devicePixelRatio, Math.sqrt(pixels / (w * h)), 4096 / Math.max(w, h))
-    gpu.setSize(Math.round(w * scale), Math.round(h * scale), false)
+    const budget = pacing.capped(quality)
+    view.aspect = w / h
+    const pixelLimit = pixelSize ? Math.min(pixelSize, budget.instances < 1000 ? 192 : 384) / Math.min(w, h) : Infinity
+    const scale = Math.min(budget.dpr, deviceScale, dpr / 100, pixelLimit,
+      Math.sqrt(budget.pixels / (w * h)), (pixelSize ? 1024 : 4096) / Math.max(w, h))
+    gpu.setSize(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), false)
     resize = false
   }
 
@@ -57,8 +62,7 @@ export function visualize(canvas: HTMLCanvasElement, options: Options) {
       const start = report ? performance.now() : 0
       const ms = last ? now - last : 0
       last = now
-      const resized = pacing.frame(ms) || resize
-      if (resized) fit(renderer)
+      const pressure = pacing.frame(ms)
       // Coalesce selections during initialization, backgrounding or a single
       // frame. Always fit and draw the incoming scene before it can go idle.
       const switched = active !== selected
@@ -68,14 +72,28 @@ export function visualize(canvas: HTMLCanvasElement, options: Options) {
         preset = next
         active = selected
       }
-      if (resized || switched) preset.resize(canvas.width, canvas.height, pacing.budget.instances)
+      const settings = options.render?.current ?? renderDefaults
+      const pixels = preset.pixelSize?.() ?? 0
+      const resized = pressure || resize || pixelSize !== pixels || dpr !== settings.dpr ||
+        quality !== settings.quality || deviceScale !== window.devicePixelRatio
+      if (resized) {
+        if (!!pixels !== !!pixelSize) canvas.style.imageRendering = pixels ? 'pixelated' : ''
+        pixelSize = pixels
+        dpr = settings.dpr
+        quality = settings.quality
+        deviceScale = window.devicePixelRatio
+        fit(renderer)
+      }
+      if (resized || switched) preset.resize(canvas.width, canvas.height, pacing.capped(quality).instances)
+      const dt = Math.min(ms / 1000, 0.08)
+      if (preset.automaticCamera) view.advance(dt)
       const moved = view.exploring
       if (exploring !== moved) {
         exploring = moved
         canvas.toggleAttribute('data-exploring', moved)
       }
       const audio = sample()
-      const render = preset.update(Math.min(ms / 1000, 0.08), audio, view)
+      const render = preset.update(dt, audio, view)
       if (render || switched || resized) renderer.render(preset.scene, preset.camera)
       if (!canvas.dataset.ready) {
         canvas.dataset.ready = 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL2'

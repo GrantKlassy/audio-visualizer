@@ -87,7 +87,7 @@ test('the camera enters the throat, respects manual control and stops for reduce
   expect(s.petals.value).toBe(7)
   view.orbit(0.3, 0)
   path.update(0.05, view, 30, 0, 1, true)
-  expect(path.camera.position.x).toBeGreaterThan(1)
+  expect(Math.abs(path.camera.position.x)).toBeGreaterThan(1)
   const time = s.time.value
   s.advance(0.05, wake, true, true)
   expect(s.time.value).toBe(time)

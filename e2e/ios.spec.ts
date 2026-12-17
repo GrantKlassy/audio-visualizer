@@ -112,7 +112,7 @@ test('Afterglow keeps its live microphone and stop control through a rotation', 
   await load(page)
   await mic(page).tap()
   await page.getByRole('button', { name: 'Settings' }).tap()
-  await expect(page.getByRole('combobox', { name: 'Visualization' })).toHaveValue('afterglow')
+  await page.getByRole('combobox', { name: 'Visualization' }).selectOption('afterglow')
   await page.getByRole('slider', { name: 'Bass punch' }).fill('130')
   await page.getByRole('button', { name: /Preview kick/ }).tap()
   await page.getByRole('button', { name: 'Hide controls' }).tap()
@@ -124,4 +124,30 @@ test('Afterglow keeps its live microphone and stop control through a rotation', 
   await stop(page).tap()
   await expect(mic(page)).toBeVisible()
   expect(await page.evaluate(() => window.microphone.active)).toBe(false)
+})
+
+test('retro presets keep native controls and a working stop button in both orientations', async ({ page }) => {
+  await load(page)
+  await mic(page).tap()
+  for (const mode of ['undertow', 'depth-charge', 'parallax']) {
+    await page.locator('.picker').selectOption(mode)
+    await buttonSettings()
+    await page.getByText('Pixels & color').tap()
+    await page.getByRole('combobox', { name: 'Internal resolution' }).selectOption('192')
+    for (const width of [844, 390]) {
+      await page.setViewportSize({ width, height: width === 844 ? 390 : 844 })
+      await expect.poll(() => page.locator('canvas').evaluate(el => {
+        const c = el as HTMLCanvasElement
+        return Math.min(c.width, c.height)
+      })).toBe(192)
+      await expect(stop(page)).toBeInViewport()
+    }
+    await buttonSettings()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  }
+  await stop(page).tap()
+  await expect(mic(page)).toBeVisible()
+  function buttonSettings() {
+    return page.getByRole('button', { name: 'Settings', exact: true }).tap()
+  }
 })

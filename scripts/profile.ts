@@ -4,7 +4,9 @@ import { softwareArgs } from '../playwright.config.ts'
 
 // Opt-in benchmark of the production artifact. No instrumentation in the app.
 const software = process.argv.includes('--software')
-const afterglow = process.argv.includes('--afterglow')
+const mode = process.argv.find(arg => arg.startsWith('--mode='))?.slice(7)
+  ?? (process.argv.includes('--afterglow') ? 'afterglow' : 'spectrum')
+if (!['spectrum', 'afterglow', 'undertow', 'depth-charge', 'parallax'].includes(mode)) throw new Error('Unknown mode')
 const depth = process.argv.includes('--3d')
 const bars = process.argv.find(arg => arg.startsWith('--bars='))?.slice(7)
 const server = await preview({ preview: { port: 4198, strictPort: true, host: '127.0.0.1' } })
@@ -14,7 +16,7 @@ try {
     const session = await browser.newBrowserCDPSession()
     const { gpu } = await session.send('SystemInfo.getInfo')
     console.log('Chromium', browser.version(), gpu.auxAttributes?.glRenderer,
-      '1080 × 720, Auto', afterglow ? 'Afterglow' : depth ? '3D' : 'front')
+      '1080 × 720, Auto', mode, depth ? 'zoomed' : 'home')
     for (const query of ['', '?backend=webgl']) {
       const page = await browser.newPage({ viewport: { width: 1080, height: 720 } })
       // Reproducible, silent input for the benchmark only. Exercise fast hits,
@@ -47,16 +49,16 @@ try {
         }
       })
       const url = new URL('http://127.0.0.1:4198/' + query)
-      url.searchParams.set('visualization', afterglow ? 'afterglow' : 'spectrum')
+      url.searchParams.set('visualization', mode)
       await page.goto(url.href)
       const canvas = page.locator('canvas[data-ready]')
       await canvas.waitFor()
-      if (bars && !afterglow) {
+      if (bars && mode === 'spectrum') {
         await page.getByRole('button', { name: 'Settings' }).click()
         await page.getByRole('slider', { name: 'Bars', exact: true }).fill(bars)
         await page.keyboard.press('Escape')
       }
-      if (!afterglow) console.log(await page.locator('input[type=range][aria-label=Bars]').inputValue(), 'bars')
+      if (mode === 'spectrum') console.log(await page.locator('input[type=range][aria-label=Bars]').inputValue(), 'bars')
       await page.getByRole('button', { name: 'Share system audio' }).click()
       await page.getByRole('button', { name: 'Stop sharing system audio' }).waitFor()
       await page.waitForFunction(() => performance.getEntriesByName('analysis-live').length > 0)

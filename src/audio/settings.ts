@@ -8,5 +8,5 @@ export const subStride = (rate: number) => 12 * fftScale(rate)
 
 export const envelope = { attackMs: 1, releaseMs: 20 }
 export type Envelope = typeof envelope
-export type AnalysisSettings = Envelope & FrequencyRange & { kickThreshold: number }
-export const analysisDefaults: AnalysisSettings = { ...envelope, ...frequencies, kickThreshold: 30 }
+export type AnalysisSettings = Envelope & FrequencyRange & { kickThreshold: number, master: number }
+export const analysisDefaults: AnalysisSettings = { ...envelope, ...frequencies, kickThreshold: 30, master: 100 }

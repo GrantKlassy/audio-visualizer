@@ -1,6 +1,6 @@
 import { canCapture, capture, captureError, preferredInput } from './capture'
 import { AnalysisGraph } from './graph'
-import type { AudioFrame } from './metrics'
+import { Metric as M, type AudioFrame } from './metrics'
 import { analysisDefaults, type AnalysisSettings } from './settings'
 import { Timeline } from './timeline'
 
@@ -41,7 +41,17 @@ export class AudioEngine {
     frame.live = this.status.sharing
     frame.rate = this.rate
     frame.clock = this.graph?.context.currentTime ?? 0
-    frame.features = this.timeline.sample(frame.clock)
+    const f = frame.features = this.timeline.sample(frame.clock)
+    // Scale the borrowed display sample only. Leave clocks, detector
+    // thresholds, waveform shape and absolute meters untouched.
+    const gain = this.settings.master / 100
+    if (gain !== 1) {
+      f[M.amplitude] *= gain
+      for (let i: number = M.bass; i <= M.flux; i++) f[i] *= gain
+      f[M.punch] *= gain
+      f[M.bassStrength] *= gain
+      for (let i: number = M.spectrum; i < M.count; i++) f[i] *= gain
+    }
     return frame
   }
 

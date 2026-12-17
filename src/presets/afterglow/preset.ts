@@ -27,7 +27,7 @@ export function createAfterglow(settings: () => Settings, preview = () => false)
   let frozen = false, untilPreview = 0
   let previous: Settings | undefined
   return {
-    scene,
+    scene, automaticCamera: true,
     camera: path.camera,
     resize(w, h, instances) {
       budget = instances

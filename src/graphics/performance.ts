@@ -7,6 +7,9 @@ const tiers = [
   { dpr: 1.8, pixels: 3_200_000, instances: 6400 },
 ]
 
+export const renderDefaults = { quality: 3, dpr: 180 }
+export type RenderSettings = typeof renderDefaults
+
 export class FramePacing {
   mean = 0
   deviation = 0
@@ -30,6 +33,7 @@ export class FramePacing {
   }
 
   get budget() { return tiers[this.tier] }
+  capped(quality: number) { return tiers[Math.min(quality, this.tier)] }
 
   frame(ms: number): boolean {
     if (ms <= 0) return false

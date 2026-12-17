@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { View } from '../graphics/view'
+import { useGlobal } from './useGlobal'
 import { Capture } from './Capture'
 import { Icon } from './Icons'
-import { Navigation } from './Navigation'
 import { Controls } from './Settings'
 import { useAudio } from './useAudio'
 import { Viewport } from './Viewport'
@@ -13,6 +13,7 @@ export function App() {
   const { input, sample, start: capture, stop, status, analysis } = useAudio()
   const visuals = useVisualizations(analysis)
   const [view] = useState(() => new View())
+  const global = useGlobal(view)
   const [panel, setPanel] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [full, setFull] = useState(false)
@@ -94,10 +95,9 @@ export function App() {
   }, [])
 
   return <main data-visualization={visuals.current.id}>
-    <Viewport key={attempt} sample={sample} mode={visuals.current} view={view}
+    <Viewport key={attempt} sample={sample} render={global.render} mode={visuals.current} view={view}
       stats={stats} hidden={hidden} fallback={attempt > 0} fail={fail}
-      reveal={() => setHidden(false)} fullscreen={fullscreen} />
-    <Navigation view={view} hidden={hidden}/>
+      reveal={() => setHidden(false)} />
     <Capture input={input} {...status} startButton={startButton} start={start} stop={stop}
       hidden={hidden} failure={failure}/>
     <header>
@@ -110,7 +110,7 @@ export function App() {
           aria-controls="settings" onClick={() => setPanel(!panel)}>
           <Icon name="sliders" />
         </button>
-        <Controls key={visuals.current.id} open={panel} current={visuals.current} analysis={analysis}
+        <Controls key={visuals.current.id} open={panel} global={global} visuals={visuals} analysis={analysis}
           toggleStats={() => { if (stats.current) stats.current.hidden = !stats.current.hidden }}/>
         <button className="tool" aria-label="Hide controls" title="Hide controls (H) · Tap to show"
           onClick={conceal}><Icon name="hide"/></button>

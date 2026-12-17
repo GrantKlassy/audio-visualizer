@@ -12,9 +12,31 @@ Audio stays on the device. The visualizer never records, uploads or plays it bac
 
 ## Switch visualizations
 
-**Afterglow opens by default.** Use the top-right picker or `[` and `]` to switch between Afterglow and Spectrum. You can also open `?visualization=spectrum` directly. Each scene remembers its own controls during the session. Switching resets the camera and keeps the audio running.
+**Spectrum opens by default.** Choose a scene in the top-right picker or press `[` and `]`. For a direct link, append `?visualization=` and the scene ID from the table. Each scene remembers its settings on this device. Switching resets the view and keeps the current audio connection.
 
-See the [ten-visualization plan](docs/visualizations.md) for the two available scenes and eight proposed designs.
+| Scene | ID | What to try |
+| --- | --- | --- |
+| Spectrum | `spectrum` | Drag the LED display to see a history of earlier rows. |
+| Afterglow | `afterglow` | Look down the center of the flower and watch a kick ripple along the folds. |
+| Undertow | `undertow` | Turn the whirlpool on its side to separate the live filaments from their echoes. |
+| Depth Charge | `depth-charge` | Look across the surface. Trigger two kicks and watch the peaks meet and cancel. |
+| Parallax | `parallax` | Zoom through a shutter, then turn around to see the other side of its mirrored blades. |
+
+Press **K** in any scene except Spectrum to preview a kick without requesting audio. See the [visualization guide](docs/visualizations.md) for each scene’s controls and the remaining design ideas.
+
+## Explore in 3D
+
+Drag with the left button to orbit. Keep dragging vertically to go over either pole. Right-drag, middle-drag or Shift-drag to move the pivot in the current viewing plane. Scroll toward a point to zoom in. On touchscreens use one finger to rotate, two fingers to pan and pinch to zoom. Double-click, double-tap or press **0** to restore the view.
+
+Afterglow pauses its camera path and shake during manual exploration. To rejoin the path automatically, enable **Settings → Global settings → Camera → Resume automatic travel**. The camera eases back after five idle seconds. The other scenes have fixed starting views.
+
+## Retro scenes
+
+The three new scenes draw directly to a low-resolution canvas. Choose 192, 240, 288 or 384 pixels on the short edge under **Pixels & color**. At 4∶3 these correspond to 256 × 192, 320 × 240, 384 × 288 and 512 × 384. The canvas follows the viewport aspect ratio and display refresh. Device and performance ceilings can lower its resolution. The HTML controls stay sharp.
+
+- **Undertow** keeps the waveform contour in a 32 × 96 texture. Every kick reverses the current and sends a moving disturbance through older traces. Mids bend the arms and treble adds small teeth along the leading edge. Adjust trail persistence to change how much of the past stays visible.
+- **Depth Charge** uses a 65 × 65 spring grid with a fixed 180 Hz step. Two opposing impulses displace the grid on the first frame. The solver retains height and velocity between hits. A single indexed mesh projects the points on the GPU. Try low damping and a small impact radius for long, intersecting wavefronts.
+- **Parallax** repeats mirrored shutters in depth. Low notes close the aperture, kicks invert the folds, and upper bands carve holes and stripes in the blades. Set tunnel travel to zero to study the folds from the side.
 
 ## Afterglow
 
@@ -53,7 +75,7 @@ Open **Settings** and use **Preview kick** or **K** to test a full-strength stri
 
 The front view starts with 96 LED bars. Bass is on the left, treble on the right. Levels climb from green through amber to red. Each bar follows the current signal with no peak marker. The logarithmic scale starts at 10 Hz so you can see both sides of a deep bass note. Try **10–250 Hz** to fill the screen with the low end.
 
-**Scroll, pinch or drag** to see the spectrum in 3D. **Right-drag**, **Shift-drag** or move two fingers together to pan without changing the angle, even in the front view. The nearest row shows the current levels. Each older row represents another 50 ms at the default speed. Earlier levels fade to cyan and violet. The number of visible rows adapts to the device. Press **0** or the center button between − and + to return to the front view.
+**Scroll, pinch or drag** to see the spectrum in 3D. **Right-drag**, **Shift-drag** or move two fingers together to pan without changing the angle, even in the front view. The nearest row shows the current levels. Each older row represents another 50 ms at the default speed. Earlier levels fade to cyan and violet. The number of visible rows adapts to the device. Double-click or press **0** to return to the front view.
 
 Before capture, a fixed pattern lets you explore the display in silence. Starting capture clears the pattern. Stopping clears the live history and restores the pattern.
 
@@ -63,19 +85,23 @@ Before capture, a fixed pattern lets you explore the display in silence. Startin
 | --- | --- |
 | Space | Start capture, cancel a pending request or stop capture when no control has focus |
 | [ and ] | Previous or next visualization |
-| K | Preview one kick in Afterglow |
+| K | Preview a kick in Afterglow, Undertow, Depth Charge or Parallax |
 | Arrow keys | Rotate and tilt |
 | Shift + arrow keys | Pan |
 | + and − | Zoom in and out |
 | 0 | Reset the view and resume automatic camera travel in Afterglow |
 | H | Hide or restore controls. Tap the canvas to restore them |
-| F or double-click | Toggle fullscreen where supported |
+| F | Toggle fullscreen where supported |
 | Escape | Dismiss settings or restore controls |
 | D | Toggle diagnostics in development |
 
 ## Settings
 
-Drag a slider or type a number. **Reset defaults** restores the selected visualization and analysis settings. The table below covers Spectrum. Graphics quality adapts automatically. The front row uses the latest available measurements on the audio clock with no added delay.
+Drag a slider or type a number. **Global settings** controls master sensitivity, attack, release, kick detection, camera behavior, quality and pixel ratio. Master sensitivity scales the display after analysis. The second section contains only the current scene’s controls.
+
+**Reset Global Settings** leaves individual scenes intact. **Reset Current Visualization** includes the frequency range in Spectrum. **Reset All Settings** restores every scene and the shared settings. If local storage is unavailable, adjustments last for the current session. Only settings are saved.
+
+The table below covers Spectrum. Graphics quality adapts automatically. The front row uses the latest available measurements on the audio clock with no added delay.
 
 | Control | Default | Effect |
 | --- | ---: | --- |
@@ -115,6 +141,7 @@ AudioWorklet and capture need a secure context. Use localhost on the development
 | `npm run preview` | Serve the last build locally |
 | `npm run test:e2e` | Test the last build under the Pages subpath in Chromium and WebKit |
 | `npm run profile` | Profile the last build in visible Chromium using the available graphics device |
+| `npm run profile -- --mode=depth-charge` | Profile a scene using its ID. Add `--software` for SwiftShader |
 | `npm run profile -- --afterglow` | Profile Afterglow with a synthetic mix. Add `--software` for SwiftShader |
 | `npm run profile -- --software` | Profile the front view with headless Chromium and SwiftShader |
 | `npm run profile -- --software --3d` | Repeat with the 3D history visible. Omit `--software` for visible Chromium |
@@ -133,9 +160,11 @@ Build before running browser tests or profiles. Playwright supplies synthetic st
 | `src/audio/spectral.ts`, `fft.ts`, `levels.ts` | Transform overlapping windows, normalize energy and apply attack and release |
 | `src/audio/metrics.ts`, `timeline.ts` | Define the feature format and select one frame at the audio clock, preserving short impulses |
 | `src/graphics/renderer.ts`, `visualizer.ts` | Own the renderer, display loop, preset lifetime and resize handling |
-| `src/graphics/view.ts`, `performance.ts`, `diagnostics.ts` | Handle navigation, frame budgets and development instrumentation |
+| `src/graphics/view.ts`, `camera.ts`, `performance.ts`, `diagnostics.ts` | Handle navigation, frame budgets and development instrumentation |
 | `src/presets/afterglow/` | Own the folded surface, musical history, camera path, palette changes and controls |
 | `src/presets/spectrum/` | Own the LED scene, shaders, camera, history, settings, scale and React controls |
+| `src/presets/retro/` | Share audio envelopes, palette cycling, pixel budgets and controls for the retro scenes |
+| `src/presets/undertow/`, `depth-charge/`, `parallax/` | Own each simulation, shader and its resources |
 | `src/ui/` | Bind capture, the viewport, settings and the visualization selector |
 
 ### Adding a visualization
@@ -186,6 +215,18 @@ The targets are 120+ FPS on capable desktops, 60–120 FPS on capable phones and
 The maximum workload varied between runs. A second 200-bar run measured 50.0 FPS on WebGPU and 41.7 FPS on WebGL2, with 95th-percentile intervals of 33.4 and 66.7 ms. The previous commit (`24b6d96`) measured 49.3 and 49.6 FPS respectively on the same host, with 95th-percentile intervals of 33.4 and 50.0 ms.
 
 Automatic quality can drop history rows sooner at higher bar counts, so the 3D runs can cover different depths. These software-rendered callback intervals cannot establish hardware GPU throughput or end-to-end latency. Physical desktop and mobile checks remain for the real permission flow, iOS microphone behavior, system audio availability, output routing, display refresh rate, battery and thermal behavior, touch targets, orientation, safe areas, interruptions and context recovery.
+
+### Retro profiles
+
+Chromium 160.0.8195.19 under WSL used a 1080 × 720 viewport, automatic quality, a 60 Hz compositor and a synthetic mix of 48 Hz bass pulses, midrange and treble. Each WebGL2 run on the GeForce RTX 3090 used ANGLE over Mesa D3D12 with six seconds of warmup and eight seconds of animation-frame samples.
+
+| Scene | Canvas | FPS | Mean | Standard deviation | P95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Undertow | 360 × 240 | 59.98 | 16.67 ms | 0.057 ms | 16.8 ms |
+| Depth Charge | 432 × 288 | 59.98 | 16.67 ms | 0.059 ms | 16.8 ms |
+| Parallax | 360 × 240 | 59.98 | 16.67 ms | 0.056 ms | 16.8 ms |
+
+The browser tests compare lit pixel locations immediately before and on the first preview frame with procedural motion paused. The signal tests check detection separately. Physical high-refresh pacing, mobile thermals, hardware WebGPU and audio-to-light latency still need device measurements.
 
 ### Afterglow profile
 
