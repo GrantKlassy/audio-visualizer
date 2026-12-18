@@ -9,9 +9,9 @@ import { sheet, stage, type Palette } from '../retro/stage'
 import type { undertow } from '../retro/settings'
 
 export const currents: Palette[] = [
-  ['Cold fusion', 0x2900bd, 0x005bff, 0x00eaff, 0xe9ffff],
-  ['Nightshade', 0x1901a9, 0x731bff, 0xff52d7, 0xfff5ff],
-  ['Ion storm', 0x003891, 0x00a694, 0x89ff23, 0xf2ffd6],
+  ['Cold fusion', 0xff1368, 0x5421ff, 0x00eaff, 0xe9ffff],
+  ['Nightshade', 0x5521ff, 0xff28ba, 0xff9726, 0xfff5ff],
+  ['Ion storm', 0x00e8e2, 0x2751ff, 0xbaff17, 0xf2ffd6],
 ]
 
 const rows = 96
@@ -33,6 +33,7 @@ export function createUndertow(settings: () => typeof undertow, preview: () => b
   const time = uniform(0), turn = uniform(0), phase = uniform(0), duration = uniform(1)
   const spin = uniform(1), twist = uniform(1), scatter = uniform(1), width = uniform(1)
   const kick = uniform(0), front = uniform(0), shock = uniform(0), weight = uniform(0)
+  const bass = uniform(0), mids = uniform(0), highs = uniform(0)
   const ripple = uniform(0), detail = uniform(0), wave = uniform(1), stride = uniform(1)
 
   // Each pair of arms is a delayed waveform. Roll old traces through the
@@ -78,10 +79,17 @@ export function createUndertow(settings: () => typeof undertow, preview: () => b
   const normal = vec2(delta.y.negate(), delta.x).div(delta.length().max(0.00001))
   const offset = normal.mul(positionGeometry.y).mul(thickness)
   material.vertexNode = cameraProjectionMatrix.mul(eye.add(vec4(offset, 0, 0)))
-  const [violet, blue, cyan, white] = ink.ramps
-  const cold = mix(blue, violet, smoothstep(0.08, 0.66, fade.add(sin(u.mul(7.3).add(t)).mul(0.18))))
-  const color = mix(cold, cyan, fade.mul(-9).exp()).mul(0.56).mul(fade.oneMinus().pow(1.55))
-  material.fragmentNode = vec4(varying(mix(color, white, live)), 1)
+  // Follow the spiral from bass at its heart to treble at the tips.
+  // Each band widens and brightens its own strip of the palette.
+  const [low, mid, high, white] = ink.ramps
+  const along = u.add(sin(u.mul(9).sub(t.mul(2.1)).add(arm.mul(Math.PI))).mul(0.065)).sub(fade.mul(0.12))
+  const inner = smoothstep(0.2, 0.46, along.sub(bass.mul(0.13)).add(mids.mul(0.06)))
+  const outer = smoothstep(0.59, 0.83, along.add(highs.mul(0.16)).sub(mids.mul(0.06)))
+  const hue = mix(mix(low, mid, inner), high, outer)
+  const energy = mix(mix(bass, mids, inner), highs, outer)
+  const intensity = energy.mul(0.33).add(0.42).mul(fade.oneMinus().pow(1.75))
+  const color = mix(hue.mul(intensity), mix(hue, white, energy.mul(0.4).add(0.52)), live)
+  material.fragmentNode = vec4(varying(color), 1)
 
   let direction = 1, echo = 0, budget = 0
   return {
@@ -116,6 +124,9 @@ export function createUndertow(settings: () => typeof undertow, preview: () => b
         echo = motion.strike
       }
       const b = motion.bands
+      bass.value = Math.max(b[0], b[1], motion.kick)
+      mids.value = Math.max(b[2], b[3])
+      highs.value = Math.max(b[4], b[5])
       time.value = motion.time
       turn.value += motion.step * direction * (0.8 + b[2] + motion.flux) * s.spin / 100
       spin.value += (direction * (1 + b[3] * 0.56) - spin.value) * (1 - Math.exp(-motion.elapsed * 7))

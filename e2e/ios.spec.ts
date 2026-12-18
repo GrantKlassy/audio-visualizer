@@ -129,7 +129,7 @@ test('Afterglow keeps its live microphone and stop control through a rotation', 
 test('retro presets keep native controls and a working stop button in both orientations', async ({ page }) => {
   await load(page)
   await mic(page).tap()
-  for (const mode of ['undertow', 'depth-charge', 'parallax']) {
+  for (const mode of ['undertow', 'depth-charge', 'parallax', 'supercoil']) {
     await page.locator('.picker').selectOption(mode)
     await buttonSettings()
     await page.getByText('Pixels & color').tap()

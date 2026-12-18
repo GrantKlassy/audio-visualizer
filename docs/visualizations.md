@@ -2,15 +2,16 @@
 
 ## Available scenes
 
-The picker opens on Spectrum. Use **K** in the other four scenes to preview a kick. Global settings include the kick threshold.
+The picker opens on Spectrum. Use **K** in the other five scenes to preview a kick. Global settings include the kick threshold.
 
 | Scene | Shape and viewpoint | What the music does | Distinct controls |
 | --- | --- | --- | --- |
 | 1. Spectrum | A front-facing LED instrument. Rotate it to reveal rows of earlier readings. | Frequency determines the column. Amplitude lights cells, and each new row pushes older music into the distance. | Frequency range, bar count, gap, history speed |
 | 2. Afterglow | A translucent flower opens into a tunnel. The camera drifts across its lip and occasionally enters it. | A kick spreads the whole flower, recoils and sends a luminous ridge down the folds. The edge draws the waveform. | Punch, decay, shake, shockwave, travel |
-| 3. Undertow | Two electric filaments wind around a dark vortex. | Kicks reverse the flow and warp the waveform history. Mids and treble change the contour. | Persistence, rotation, traveling wave, vortex twist, turbulence, waveform depth, filament width |
-| 4. Depth Charge | A curved grid of blue and green points seen from just above the crests. | Opposing impulses propagate through springs. The points change color with height. | Impact radius, speed, damping, resonance, swell, density, point size |
+| 3. Undertow | Two electric filaments wind around a dark vortex. | Kicks reverse the flow. Bass, mids and treble light up the core, arms and tips in different colors. | Persistence, rotation, traveling wave, vortex twist, turbulence, waveform depth, filament width |
+| 4. Depth Charge | Concentric rings of armored plates around a dark opening. | Bass splits the rings. Pressure waves tilt the plates and heat their edges. | Impact radius, speed, damping, resonance, swell, plates per ring, ring count |
 | 5. Parallax | A tunnel of ultraviolet and lime shutters. | Bass folds the blades through each other. Spectral changes cut out diamonds. | Symmetry, layers, folds, twist, aperture, travel, spin, stripe density |
+| 6. Supercoil | A trefoil knot woven from glossy ribbons. | Kicks stretch the knot, mids tighten the braid and highs light up the passing pulses. | Strands, weave depth, cable width, rotation and current speed |
 
 ## Future ideas
 

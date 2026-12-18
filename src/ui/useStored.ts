@@ -24,12 +24,16 @@ export function restore<T extends object>(defaults: T, stored: unknown, limits: 
 }
 
 export function useStored<T extends object>(name: string, defaults: T, limits: Limits,
-  validate?: (settings: T) => boolean) {
-  const key = 'audio-visualizer.v1.' + name
+  validate?: (settings: T) => boolean, migrate?: (previous: T) => T) {
+  const key = (migrate ? 'audio-visualizer.v2.' : 'audio-visualizer.v1.') + name
   const [settings, change] = useState(() => {
     try {
-      const data = JSON.parse(localStorage.getItem(key) ?? 'null')
-      const saved = restore(defaults, data, limits)
+      // Earlier releases saved even untouched defaults. Upgrade them once,
+      // so a subsequent explicit choice of those values still persists.
+      const data = localStorage.getItem(key)
+      const saved = data === null && migrate
+        ? migrate(restore(defaults, JSON.parse(localStorage.getItem('audio-visualizer.v1.' + name) ?? 'null'), limits))
+        : restore(defaults, JSON.parse(data ?? 'null'), limits)
       return !validate || validate(saved) ? saved : defaults
     } catch { return defaults }
   })

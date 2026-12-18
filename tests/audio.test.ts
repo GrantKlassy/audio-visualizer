@@ -27,7 +27,8 @@ function tone(rate: number, frequency: number, amplitude = 0.5, anti = false) {
 }
 
 test.each([44100, 48000, 96000])('log spectrum places tones under the labeled bars at %i Hz', rate => {
-  for (const [hz, column] of [[38, 35], [50, 42], [125, 66], [250, 84], [500, 102], [1000, 121], [8000, 175], [16000, 194]]) {
+  for (const hz of [38, 50, 125, 250, 500, 1000, 8000, 16000]) {
+    const column = Math.floor(columns * Math.log(hz / 14) / Math.log(24000 / 14))
     const bars = tone(rate, hz).subarray(M.spectrum)
     expect(bars.length).toBe(columns)
     expect(bars[column]).toBeGreaterThan(0.7)

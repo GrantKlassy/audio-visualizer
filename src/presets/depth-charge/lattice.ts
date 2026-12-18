@@ -1,5 +1,5 @@
 // Fixed 180 Hz, clamped edges. A 65 × 65 membrane costs one small texture
-// upload per display frame regardless of the number of displayed points.
+// upload per display frame regardless of the number of plates.
 export const side = 65
 const dt = 1 / 180
 

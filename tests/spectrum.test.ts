@@ -18,15 +18,20 @@ test.each([28, 38, 48, 65])('%i Hz bass has room to rise from the left edge, inc
     edge = Math.max(edge, history.data[0])
     if (i < 5) hit = Math.max(hit, ...history.data.subarray(0, 80))
   }
-  expect(edge).toBeLessThanOrEqual(1)
+  // At 14 Hz the first bin is one octave below our lowest test tone.
+  expect(edge).toBeLessThanOrEqual(segments * 0.1)
   expect(hit).toBeGreaterThan(25)
   const front = history.data.subarray(0, 200)
   const peak = front.indexOf(Math.max(...front))
-  expect(peak).toBeGreaterThan(20)
+  const target = columns * Math.log(hz / defaults.minHz) / Math.log(defaults.maxHz / defaults.minHz)
+  expect(Math.abs(peak - target)).toBeLessThan(4)
+  expect(peak).toBeGreaterThanOrEqual(16)
   expect(front[peak]).toBeGreaterThan(23)
   expect(front[peak - 16]).toBeLessThan(front[peak] / 2)
   expect(front[peak + 16]).toBeLessThan(front[peak] / 2)
 })
+
+const kickBar = Math.floor(defaults.bars * Math.log(55 / defaults.minHz) / Math.log(defaults.maxHz / defaults.minHz))
 
 test('changing the frequency range clears stale rows and keeps punch tied to Hz', () => {
   const dsp = new Analysis(48000)
@@ -34,7 +39,7 @@ test('changing the frequency range clears stale rows and keeps punch tied to Hz'
   const display = { ...defaults, bars: 200, minHz: 20, maxHz: 200 }
   dsp.values[Metric.punch] = 1
   history.update(dsp.values, defaults, true)
-  expect(history.data[21]).toBe(segments)
+  expect(history.data[kickBar]).toBe(segments)
   history.update(dsp.values, display, true)
   expect(history.data.every(value => !value)).toBe(true)
   dsp.configure({ ...analysisDefaults, ...display })
@@ -61,10 +66,10 @@ test('sharing clears the idle display and adjustable kick response leads the spe
   frame[Metric.time] = 0.008
   frame[Metric.punch] = 1
   history.update(frame, defaults, true)
-  expect(history.data[21]).toBe(segments)
+  expect(history.data[kickBar]).toBe(segments)
   expect(history.data[84]).toBe(0)
   history.update(frame, { ...defaults, bassPunch: 0 }, true)
-  expect(history.data[21]).toBe(0)
+  expect(history.data[kickBar]).toBe(0)
   history.update(frame, defaults, false)
   expect(history.data).toEqual(idle)
 })

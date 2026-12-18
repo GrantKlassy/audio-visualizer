@@ -6,8 +6,9 @@ import { softwareArgs } from '../playwright.config.ts'
 const software = process.argv.includes('--software')
 const mode = process.argv.find(arg => arg.startsWith('--mode='))?.slice(7)
   ?? (process.argv.includes('--afterglow') ? 'afterglow' : 'spectrum')
-if (!['spectrum', 'afterglow', 'undertow', 'depth-charge', 'parallax'].includes(mode)) throw new Error('Unknown mode')
-const depth = process.argv.includes('--3d')
+if (!['spectrum', 'afterglow', 'undertow', 'depth-charge', 'parallax', 'supercoil'].includes(mode)) throw new Error('Unknown mode')
+const overview = process.argv.includes('--overview')
+const depth = overview || process.argv.includes('--3d')
 const bars = process.argv.find(arg => arg.startsWith('--bars='))?.slice(7)
 const server = await preview({ preview: { port: 4198, strictPort: true, host: '127.0.0.1' } })
 try {
@@ -16,7 +17,7 @@ try {
     const session = await browser.newBrowserCDPSession()
     const { gpu } = await session.send('SystemInfo.getInfo')
     console.log('Chromium', browser.version(), gpu.auxAttributes?.glRenderer,
-      '1080 × 720, Auto', mode, depth ? 'zoomed' : 'home')
+      '1080 × 720, Auto', mode, overview ? 'overview' : depth ? 'zoomed' : 'home')
     for (const query of ['', '?backend=webgl']) {
       const page = await browser.newPage({ viewport: { width: 1080, height: 720 } })
       // Reproducible, silent input for the benchmark only. Exercise fast hits,
@@ -64,7 +65,7 @@ try {
       await page.waitForFunction(() => performance.getEntriesByName('analysis-live').length > 0)
       if (depth) {
         await page.mouse.move(540, 360)
-        await page.mouse.wheel(0, -200)
+        await page.mouse.wheel(0, overview ? 350 : -200)
         await page.locator('canvas[data-exploring]').waitFor()
       }
       await page.waitForTimeout(6000)

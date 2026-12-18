@@ -6,9 +6,10 @@ import { View } from '../src/graphics/view'
 import { Lattice, side } from '../src/presets/depth-charge/lattice'
 import { createDepthCharge } from '../src/presets/depth-charge/preset'
 import { createUndertow } from '../src/presets/undertow/preset'
+import { createSupercoil } from '../src/presets/supercoil/preset'
 import { createParallax } from '../src/presets/parallax/preset'
 import { Motion } from '../src/presets/retro/motion'
-import { common, depthCharge, parallax, undertow } from '../src/presets/retro/settings'
+import { common, depthCharge, parallax, supercoil, undertow } from '../src/presets/retro/settings'
 import { restore } from '../src/ui/useStored'
 
 afterEach(() => {
@@ -103,6 +104,7 @@ test('each retro scene reuses and disposes its geometry, material and any featur
     createUndertow(() => undertow, () => false),
     createDepthCharge(() => depthCharge, () => true),
     createParallax(() => parallax, () => false),
+    createSupercoil(() => supercoil, () => true),
   ]
   for (const preset of scenes) {
     const mesh = preset.scene.children[0]

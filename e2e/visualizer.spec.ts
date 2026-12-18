@@ -130,7 +130,7 @@ test('the live bars follow low and high tones, then restore the idle display', a
     return (hz: number) => new Promise<boolean>(resolve => requestAnimationFrame(() => {
       ctx.drawImage(canvas, 0, 0, 480, 320)
       const pixels = ctx.getImageData(0, 0, 480, 320).data
-      const target = Math.log(hz / 10) / Math.log(2000)
+      const target = Math.log(hz / 14) / Math.log(24000 / 14)
       let lit = 0, outside = 0, tallest = 0
       for (let x = 0; x < 480; x++) {
         const fraction = (x / 480 - 0.06) / 0.88
@@ -184,8 +184,8 @@ test('live settings retune the spectrum and switch to Afterglow without a new sh
   await edit('Bars').fill('200')
   await expect(mode).toHaveValue('spectrum')
   await expect(slider('Bars')).toHaveValue('200')
-  await expect.poll(peak).toBeGreaterThan(35)
-  await expect.poll(peak).toBeLessThan(46)
+  await expect.poll(peak).toBeGreaterThan(29)
+  await expect.poll(peak).toBeLessThan(38)
   await edit('Min frequency').fill('12')
   await edit('Max frequency').fill('192')
   await expect(page.locator('.scale span').first()).toHaveText('12')
@@ -215,9 +215,9 @@ test('live settings retune the spectrum and switch to Afterglow without a new sh
   await button(page, 'Reset All Settings').click()
   await expect(slider('Release')).toHaveValue('20')
   await expect(slider('Bars')).toHaveValue('96')
-  await expect(edit('Min frequency')).toHaveValue('10')
-  await expect(edit('Max frequency')).toHaveValue('20000')
-  await expect.poll(peak).toBeLessThan(46)
+  await expect(edit('Min frequency')).toHaveValue('14')
+  await expect(edit('Max frequency')).toHaveValue('24000')
+  await expect.poll(peak).toBeLessThan(38)
   expect(await analyzer.evaluate(node => node === window.analyzer)).toBe(true)
   expect(await canvas?.evaluate(element => element.isConnected)).toBe(true)
   expect(await page.evaluate(() => window.requests.length)).toBe(1)
@@ -516,7 +516,7 @@ test('Afterglow opens cleanly and a silent kick moves the rendered sculpture on 
   await load(page, true, false)
   const picker = page.getByRole('combobox', { name: 'Visualization' })
   await expect(picker).toHaveValue('spectrum')
-  await expect(picker.locator('option')).toHaveText(['Spectrum', 'Afterglow', 'Undertow', 'Depth Charge', 'Parallax'])
+  await expect(picker.locator('option')).toHaveText(['Spectrum', 'Afterglow', 'Undertow', 'Depth Charge', 'Parallax', 'Supercoil'])
   await picker.selectOption('afterglow')
   await expect(page.locator('meter, .bands')).toHaveCount(0)
   await button(page, 'Settings').click()
@@ -573,6 +573,61 @@ test('Afterglow opens cleanly and a silent kick moves the rendered sculpture on 
   await expect(picker).toHaveValue('afterglow')
 })
 
+test('existing defaults upgrade once while custom settings survive', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('audio-visualizer.v1.analysis', JSON.stringify({ minHz: 10, maxHz: 20000, master: 132 }))
+    localStorage.setItem('audio-visualizer.v1.undertow', JSON.stringify({ resolution: 240, cycle: 100, spin: 37 }))
+    localStorage.setItem('audio-visualizer.v1.depth-charge', JSON.stringify({ resolution: 384, tension: 140 }))
+  })
+  await load(page)
+  const slider = (name: string) => page.getByRole('slider', { name, exact: true })
+  const edit = (name: string) => page.getByRole('spinbutton', { name: name + ' value' })
+  const resolution = page.getByRole('combobox', { name: 'Internal resolution' })
+  await button(page, 'Settings').click()
+  await expect(edit('Min frequency')).toHaveValue('14')
+  await expect(edit('Max frequency')).toHaveValue('24000')
+  await page.getByText('Audio response').click()
+  await expect(slider('Master sensitivity')).toHaveValue('132')
+  await edit('Min frequency').fill('10')
+  await edit('Max frequency').fill('20000')
+  await page.locator('.picker').selectOption('undertow')
+  await page.getByText('Pixels & color').click()
+  await expect(resolution).toHaveValue('576')
+  await expect(slider('Palette speed')).toHaveValue('170')
+  await expect(slider('Rotation speed')).toHaveValue('37')
+  await page.locator('.picker').selectOption('depth-charge')
+  await page.getByText('Pixels & color').click()
+  await expect(resolution).toHaveValue('384')
+  await expect(slider('Wave speed')).toHaveValue('140')
+  await page.reload()
+  await button(page, 'Settings').click()
+  await expect(edit('Min frequency')).toHaveValue('10')
+  await expect(edit('Max frequency')).toHaveValue('20000')
+  await button(page, 'Reset Current Visualization').click()
+  await expect(edit('Min frequency')).toHaveValue('14')
+  await expect(edit('Max frequency')).toHaveValue('24000')
+})
+
+test('zooming out resolves finer detail without replacing the canvas', async ({ page }) => {
+  await load(page)
+  const canvas = page.locator('canvas')
+  const original = await canvas.elementHandle()
+  const height = () => canvas.evaluate(el => (el as HTMLCanvasElement).height)
+  await page.locator('.picker').selectOption('parallax')
+  await expect.poll(height).toBe(240)
+  await page.mouse.move(470, 315)
+  await page.mouse.wheel(0, 175)
+  await expect.poll(height).toBe(339)
+  await expect(canvas).toHaveCSS('image-rendering', 'auto')
+  await page.mouse.wheel(0, 175)
+  await expect.poll(height).toBe(480)
+  await canvas.click()
+  await page.keyboard.press('0')
+  await expect.poll(height).toBe(240)
+  await expect(canvas).toHaveCSS('image-rendering', 'pixelated')
+  expect(await original?.evaluate(el => el.isConnected)).toBe(true)
+})
+
 test('settings survive refresh and reset independently while launch stays on Spectrum', async ({ page }) => {
   await load(page, false, false)
   const picker = page.locator('.picker')
@@ -622,14 +677,15 @@ for (const gpu of [true, false]) {
     await load(page, gpu, false)
     const canvas = page.locator('canvas')
     const original = await canvas.elementHandle()
-    const modes = ['undertow', 'depth-charge', 'parallax']
+    const home = { undertow: 576, 'depth-charge': 480, parallax: 240, supercoil: 576 }
+    const modes = Object.keys(home) as (keyof typeof home)[]
     for (const mode of modes) {
       await page.locator('.picker').selectOption(mode)
       await button(page, 'Settings').click()
       await page.getByText('Impact & motion').click()
       await page.getByRole('slider', { name: 'Motion speed' }).fill('0')
       await page.keyboard.press('Escape')
-      await expect(canvas).toHaveCSS('image-rendering', 'pixelated')
+      await expect(canvas).toHaveCSS('image-rendering', mode === 'parallax' ? 'pixelated' : 'auto')
       const result = await page.evaluate(async () => {
         const canvas = document.querySelector('canvas')!
         const { width: w, height: h } = canvas
@@ -651,7 +707,7 @@ for (const gpu of [true, false]) {
         }
         return { lit, moved, h }
       })
-      expect(result.h).toBeLessThanOrEqual(288)
+      expect([Math.min(home[mode], 288), home[mode]]).toContain(result.h)
       expect(result.lit, mode).toBeGreaterThan(500)
       expect(result.moved, mode).toBeGreaterThan(result.lit * 0.25)
     }

@@ -23,8 +23,8 @@ function setup() {
     disconnect() {}
   })
   const canvas = Object.assign(new EventTarget(), {
-    clientWidth: 800, clientHeight: 600, width: 800, height: 600, dataset: {},
-  }) as HTMLCanvasElement
+    clientWidth: 800, clientHeight: 600, width: 800, height: 600, dataset: {}, style: {}, toggleAttribute: () => true,
+  }) as unknown as HTMLCanvasElement
   const gpu = {
     backend: {},
     setSize: vi.fn(),
@@ -38,7 +38,7 @@ function setup() {
     sample: vi.fn(() => audio), view: new View(), fail: vi.fn(), stats: null, fallback: false,
   }
   const host = visualize(canvas, options)
-  return { host, gpu, page, audio, options }
+  return { host, gpu, page, audio, options, canvas }
 }
 
 function scene() {
@@ -97,4 +97,27 @@ test('teardown before renderer initialization releases the renderer without cons
   expect(create).not.toHaveBeenCalled()
   expect(gpu.setAnimationLoop).not.toHaveBeenCalled()
   expect(gpu.dispose).toHaveBeenCalledTimes(1)
+})
+
+test('zoom refines retro pixels in steps and restores the home pitch on reset', async () => {
+  const { host, gpu, canvas, options } = setup()
+  const retro = { ...scene(), pixelSize: () => 240 }
+  host.select(() => retro)
+  await Promise.resolve()
+  const frame = gpu.setAnimationLoop.mock.calls[0][0]!
+  frame(10)
+  expect(gpu.setSize).toHaveBeenLastCalledWith(320, 240, false)
+  expect(canvas.style.imageRendering).toBe('pixelated')
+  options.view.scale(0.5)
+  frame(20)
+  expect(gpu.setSize).toHaveBeenLastCalledWith(640, 480, false)
+  expect(canvas.style.imageRendering).toBe('')
+  options.view.scale(0.98)
+  frame(30)
+  expect(gpu.setSize).toHaveBeenCalledTimes(2)
+  options.view.reset()
+  frame(40)
+  expect(gpu.setSize).toHaveBeenLastCalledWith(320, 240, false)
+  expect(canvas.style.imageRendering).toBe('pixelated')
+  host.dispose()
 })

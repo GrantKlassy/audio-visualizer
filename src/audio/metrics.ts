@@ -2,7 +2,7 @@
 // group these readings without renegotiating the worklet message format.
 export const columns = 200
 export const waveBins = 32
-export const frequencies = { minHz: 10, maxHz: 20000 }
+export const frequencies = { minHz: 14, maxHz: 24000 }
 export type FrequencyRange = typeof frequencies
 export function centerHz(column: number, { minHz, maxHz }: FrequencyRange) {
   return minHz * (maxHz / minHz) ** ((column + 0.5) / columns)

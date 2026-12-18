@@ -27,7 +27,7 @@ export function visualize(canvas: HTMLCanvasElement, options: Options) {
   let preset: Preset | undefined
   let disposed = false, failed = false, resize = true
   let last = 0, exploring = false
-  let pixelSize = 0, dpr = 0, quality = -1, deviceScale = 0
+  let pixelSize = 0, zoomSteps = 0, dpr = 0, quality = -1, deviceScale = 0
 
   const observer = new ResizeObserver(() => { resize = true })
   observer.observe(canvas)
@@ -42,10 +42,13 @@ export function visualize(canvas: HTMLCanvasElement, options: Options) {
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight)
     const budget = pacing.capped(quality)
     view.aspect = w / h
-    const pixelLimit = pixelSize ? Math.min(pixelSize, budget.instances < 1000 ? 192 : 384) / Math.min(w, h) : Infinity
+    const base = Math.min(pixelSize, budget.instances < 1000 ? 288 : 720)
+    const shortEdge = Math.min(1080, Math.round(base * 2 ** (zoomSteps / 4)))
+    const pixelLimit = shortEdge ? shortEdge / Math.min(w, h) : Infinity
     const scale = Math.min(budget.dpr, deviceScale, dpr / 100, pixelLimit,
-      Math.sqrt(budget.pixels / (w * h)), (pixelSize ? 1024 : 4096) / Math.max(w, h))
-    gpu.setSize(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), false)
+      Math.sqrt(budget.pixels / (w * h)), 4096 / Math.max(w, h))
+    const width = Math.max(1, Math.round(w * scale)), height = Math.max(1, Math.round(h * scale))
+    if (canvas.width !== width || canvas.height !== height) gpu.setSize(width, height, false)
     resize = false
   }
 
@@ -73,12 +76,18 @@ export function visualize(canvas: HTMLCanvasElement, options: Options) {
         active = selected
       }
       const settings = options.render?.current ?? renderDefaults
+      // Increase detail in quarter-octave steps as the subject shrinks.
+      // Pinching shouldn't reallocate the drawing buffer on every event.
       const pixels = preset.pixelSize?.() ?? 0
-      const resized = pressure || resize || pixelSize !== pixels || dpr !== settings.dpr ||
+      const steps = pixels && view.zoom < 1 ? Math.round(-4 * Math.log2(view.zoom)) : 0
+      const resized = pressure || resize || pixelSize !== pixels || zoomSteps !== steps || dpr !== settings.dpr ||
         quality !== settings.quality || deviceScale !== window.devicePixelRatio
       if (resized) {
-        if (!!pixels !== !!pixelSize) canvas.style.imageRendering = pixels ? 'pixelated' : ''
+        if (pixelSize !== pixels || zoomSteps !== steps) {
+          canvas.style.imageRendering = pixels && pixels <= 384 && !steps ? 'pixelated' : ''
+        }
         pixelSize = pixels
+        zoomSteps = steps
         dpr = settings.dpr
         quality = settings.quality
         deviceScale = window.devicePixelRatio

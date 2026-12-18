@@ -19,8 +19,9 @@ Audio stays on the device. The visualizer never records, uploads or plays it bac
 | Spectrum | `spectrum` | Drag the LED display to see a history of earlier rows. |
 | Afterglow | `afterglow` | Look down the center of the flower and watch a kick ripple along the folds. |
 | Undertow | `undertow` | Turn the whirlpool on its side to separate the live filaments from their echoes. |
-| Depth Charge | `depth-charge` | Look across the surface. Trigger two kicks and watch the peaks meet and cancel. |
+| Depth Charge | `depth-charge` | Tilt the rings sideways and trigger a kick to see the plates split and recoil. |
 | Parallax | `parallax` | Zoom through a shutter, then turn around to see the other side of its mirrored blades. |
+| Supercoil | `supercoil` | Follow a pulse through the over-and-under crossings of a braided knot. |
 
 Press **K** in any scene except Spectrum to preview a kick without requesting audio. See the [visualization guide](docs/visualizations.md) for each scene’s controls and the remaining design ideas.
 
@@ -32,11 +33,12 @@ Afterglow pauses its camera path and shake during manual exploration. To rejoin 
 
 ## Retro scenes
 
-The three new scenes draw directly to a low-resolution canvas. Choose 192, 240, 288 or 384 pixels on the short edge under **Pixels & color**. At 4∶3 these correspond to 256 × 192, 320 × 240, 384 × 288 and 512 × 384. The canvas follows the viewport aspect ratio and display refresh. Device and performance ceilings can lower its resolution. The HTML controls stay sharp.
+Under **Pixels & color**, choose a starting resolution from 192 to 720 pixels on the short edge. Settings up to 384 keep crisp pixel edges at the home view. Higher settings use smoother scaling. Zoom out and the canvas gains detail in steps, up to 1,080 pixels on the short edge within the device and quality limits. Press **0** to restore the starting resolution and view.
 
-- **Undertow** keeps the waveform contour in a 32 × 96 texture. Every kick reverses the current and sends a moving disturbance through older traces. Mids bend the arms and treble adds small teeth along the leading edge. Adjust trail persistence to change how much of the past stays visible.
-- **Depth Charge** uses a 65 × 65 spring grid with a fixed 180 Hz step. Two opposing impulses displace the grid on the first frame. The solver retains height and velocity between hits. A single indexed mesh projects the points on the GPU. Try low damping and a small impact radius for long, intersecting wavefronts.
-- **Parallax** repeats mirrored shutters in depth. Low notes close the aperture, kicks invert the folds, and upper bands carve holes and stripes in the blades. Set tunnel travel to zero to study the folds from the side.
+- **Undertow** starts at 576 pixels and 170% palette speed. Bass lights up the heart of the spiral, mids fill the arms and treble brightens their tips. Pick **Cold fusion** to keep pink, violet and cyan together. Every kick reverses the current and sends a ripple through earlier waveform traces.
+- **Depth Charge** starts at 480 pixels. Thirteen rings of beveled plates ride a 65 × 65 spring grid. A kick sends opposing impulses through the grid, lifting some plates and pulling others down. Try low damping and a small impact radius to watch the wavefronts intersect.
+- **Parallax** keeps its 240-pixel home view. Low notes close the aperture, kicks invert the folds, and upper bands carve holes and stripes in the blades. Set tunnel travel to zero to study the folds from the side.
+- **Supercoil** starts at 576 pixels. Bass stretches the knot, mids twist its ribbons and treble sends glints along their edges. Lower **Rotation speed** to watch the current run around the knot. **Weave depth** controls how far the loops reach over and under each other.
 
 ## Afterglow
 
@@ -73,7 +75,7 @@ Open **Settings** and use **Preview kick** or **K** to test a full-strength stri
 
 ## Reading the spectrum
 
-The front view starts with 96 LED bars. Bass is on the left, treble on the right. Levels climb from green through amber to red. Each bar follows the current signal with no peak marker. The logarithmic scale starts at 10 Hz so you can see both sides of a deep bass note. Try **10–250 Hz** to fill the screen with the low end.
+The front view starts with 96 LED bars. Bass is on the left, treble on the right. Levels climb from green through amber to red. Each bar follows the current signal with no peak marker. The logarithmic scale runs from 14 Hz to 24 kHz by default. Try **10–250 Hz** to fill the screen with the low end.
 
 **Scroll, pinch or drag** to see the spectrum in 3D. **Right-drag**, **Shift-drag** or move two fingers together to pan without changing the angle, even in the front view. The nearest row shows the current levels. Each older row represents another 50 ms at the default speed. Earlier levels fade to cyan and violet. The number of visible rows adapts to the device. Double-click or press **0** to return to the front view.
 
@@ -85,7 +87,7 @@ Before capture, a fixed pattern lets you explore the display in silence. Startin
 | --- | --- |
 | Space | Start capture, cancel a pending request or stop capture when no control has focus |
 | [ and ] | Previous or next visualization |
-| K | Preview a kick in Afterglow, Undertow, Depth Charge or Parallax |
+| K | Preview a kick in any scene except Spectrum |
 | Arrow keys | Rotate and tilt |
 | Shift + arrow keys | Pan |
 | + and − | Zoom in and out |
@@ -110,7 +112,7 @@ The table below covers Spectrum. Graphics quality adapts automatically. The fron
 | Release | 20 ms | Sets how quickly levels fall, from 1–400 ms |
 | Bass punch | 100% | Scales the immediate kick response from 0–200%. Set to zero for spectral levels alone |
 | Bars | 96 | Choose 2–200 spectrum bars |
-| Min and max frequency | 10–20,000 Hz | Choose any ordered endpoints between 5 and 96,000 Hz. The scale follows the selection |
+| Min and max frequency | 14–24,000 Hz | Choose any ordered endpoints between 5 and 96,000 Hz. The scale follows the selection |
 | Bar gap | 14% | Adjust spacing from 0–50% of each bar slot |
 | 3D history speed | 100% | Adjust the rate of new rows from 25–200% |
 
@@ -141,7 +143,7 @@ AudioWorklet and capture need a secure context. Use localhost on the development
 | `npm run preview` | Serve the last build locally |
 | `npm run test:e2e` | Test the last build under the Pages subpath in Chromium and WebKit |
 | `npm run profile` | Profile the last build in visible Chromium using the available graphics device |
-| `npm run profile -- --mode=depth-charge` | Profile a scene using its ID. Add `--software` for SwiftShader |
+| `npm run profile -- --mode=depth-charge` | Profile a scene using its ID. Add `--software` for SwiftShader or `--overview` to zoom out to half scale |
 | `npm run profile -- --afterglow` | Profile Afterglow with a synthetic mix. Add `--software` for SwiftShader |
 | `npm run profile -- --software` | Profile the front view with headless Chromium and SwiftShader |
 | `npm run profile -- --software --3d` | Repeat with the 3D history visible. Omit `--software` for visible Chromium |
@@ -164,7 +166,7 @@ Build before running browser tests or profiles. Playwright supplies synthetic st
 | `src/presets/afterglow/` | Own the folded surface, musical history, camera path, palette changes and controls |
 | `src/presets/spectrum/` | Own the LED scene, shaders, camera, history, settings, scale and React controls |
 | `src/presets/retro/` | Share audio envelopes, palette cycling, pixel budgets and controls for the retro scenes |
-| `src/presets/undertow/`, `depth-charge/`, `parallax/` | Own each simulation, shader and its resources |
+| `src/presets/undertow/`, `depth-charge/`, `parallax/`, `supercoil/` | Own each simulation, shader and its resources |
 | `src/ui/` | Bind capture, the viewport, settings and the visualization selector |
 
 ### Adding a visualization
@@ -218,13 +220,18 @@ Automatic quality can drop history rows sooner at higher bar counts, so the 3D r
 
 ### Retro profiles
 
-Chromium 160.0.8195.19 under WSL used a 1080 × 720 viewport, automatic quality, a 60 Hz compositor and a synthetic mix of 48 Hz bass pulses, midrange and treble. Each WebGL2 run on the GeForce RTX 3090 used ANGLE over Mesa D3D12 with six seconds of warmup and eight seconds of animation-frame samples.
+Headless Chromium 160.0.8195.19 under WSL ran the production build with SwiftShader on a Ryzen 7 9800X3D, a 1080 × 720 viewport and automatic quality. Each run used the synthetic mix of 48 Hz pulses, mids and treble. After six seconds of warmup, the profiler sampled animation frame callbacks for eight seconds. Parallax used the centered 0.50× overview. The other scenes used their home views.
 
-| Scene | Canvas | FPS | Mean | Standard deviation | P95 |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Undertow | 360 × 240 | 59.98 | 16.67 ms | 0.057 ms | 16.8 ms |
-| Depth Charge | 432 × 288 | 59.98 | 16.67 ms | 0.059 ms | 16.8 ms |
-| Parallax | 360 × 240 | 59.98 | 16.67 ms | 0.056 ms | 16.8 ms |
+| Scene | Canvas | Backend | FPS | Mean | Standard deviation | P95 |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Undertow | 864 × 576 | WebGPU | 60.0 | 16.67 ms | 0.057 ms | 16.7 ms |
+| Undertow | 864 × 576 | WebGL2 | 60.0 | 16.67 ms | 0.060 ms | 16.8 ms |
+| Depth Charge | 720 × 480 | WebGPU | 60.0 | 16.67 ms | 0.057 ms | 16.7 ms |
+| Depth Charge | 720 × 480 | WebGL2 | 60.0 | 16.67 ms | 0.055 ms | 16.7 ms |
+| Parallax | 720 × 480 | WebGPU | 60.0 | 16.67 ms | 0.056 ms | 16.7 ms |
+| Parallax | 720 × 480 | WebGL2 | 60.0 | 16.67 ms | 0.056 ms | 16.7 ms |
+| Supercoil | 864 × 576 | WebGPU | 60.0 | 16.67 ms | 0.059 ms | 16.8 ms |
+| Supercoil | 864 × 576 | WebGL2 | 60.0 | 16.67 ms | 0.057 ms | 16.7 ms |
 
 The browser tests compare lit pixel locations immediately before and on the first preview frame with procedural motion paused. The signal tests check detection separately. Physical high-refresh pacing, mobile thermals, hardware WebGPU and audio-to-light latency still need device measurements.
 

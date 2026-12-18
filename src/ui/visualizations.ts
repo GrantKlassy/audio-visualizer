@@ -3,7 +3,7 @@ import type { AnalysisSettings } from '../audio/settings'
 import type { AnalysisControls } from './useAudio'
 import type { PresetFactory } from '../graphics/preset'
 import { useSpectrum } from '../presets/spectrum/mode'
-import { useDepthCharge, useParallax, useUndertow } from '../presets/retro/mode'
+import { useDepthCharge, useParallax, useSupercoil, useUndertow } from '../presets/retro/mode'
 import { useAfterglow } from '../presets/afterglow/mode'
 
 export interface Visualization {
@@ -20,7 +20,7 @@ export interface Visualization {
 export function useVisualizations(analysis: AnalysisControls) {
   // One scene per entry. The first scene is the default, and the picker,
   // URL and keyboard shortcuts all use the same order and stable IDs.
-  const modes = [useSpectrum(analysis), useAfterglow(), useUndertow(), useDepthCharge(), useParallax()]
+  const modes = [useSpectrum(analysis), useAfterglow(), useUndertow(), useDepthCharge(), useParallax(), useSupercoil()]
   const [selected, select] = useState(() => new URLSearchParams(location.search).get('visualization'))
   const index = Math.max(0, modes.findIndex(mode => mode.id === selected))
   const current = modes[index]

@@ -1,85 +1,71 @@
+import { DataTexture, FloatType, RedFormat } from 'three/webgpu'
 import {
-  BufferAttribute, BufferGeometry, DataTexture, FloatType, Mesh, MeshBasicNodeMaterial, RedFormat,
-} from 'three/webgpu'
-import {
-  cameraProjectionMatrix, cameraViewMatrix, cos, mix, positionGeometry, sin,
-  smoothstep, textureLoad, uniform, varying, vec2, vec3, vec4,
+  cameraProjectionMatrix, cameraViewMatrix, cos, float, instanceIndex, mix, positionGeometry, sin,
+  smoothstep, step, textureLoad, uniform, varying, vec2, vec4,
 } from 'three/tsl'
 import type { Preset } from '../../graphics/preset'
 import type { depthCharge } from '../retro/settings'
-import { stage, type Palette } from '../retro/stage'
+import { sheet, stage, type Palette } from '../retro/stage'
 import { Lattice, side } from './lattice'
 
 export const phosphors: Palette[] = [
-  ['Bathysphere', 0x27109a, 0x164dff, 0x00f59b, 0xafffff],
-  ['Blacklight', 0x170d71, 0x9135ff, 0x49d6ff, 0xfff0ff],
-  ['Toxic bloom', 0x0e3778, 0x00a58b, 0xb3fb17, 0xfffbb8],
+  ['Bathysphere', 0x13045d, 0x164bff, 0x00ffe4, 0xff3156],
+  ['Blacklight', 0x200854, 0x8924ff, 0xff32ac, 0xffed56],
+  ['Toxic bloom', 0x031e45, 0x00ab95, 0xcaff18, 0x22deff],
 ]
 
-// One indexed batch. Tiny four-vertex instances are particularly expensive
-// on the software fallback. Only the draw range changes with grid density.
-function phosphorGrid() {
-  const positions = new Float32Array(side * side * 12)
-  const indices = new Uint16Array(side * side * 6)
-  const corners = [-0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5]
-  const triangles = [0, 1, 2, 0, 2, 3]
-  for (let i = 0; i < side * side; i++) {
-    const j = 4 * i
-    for (let k = 0; k < 4; k++) {
-      const start = (j + k) * 3
-      positions[start] = corners[2 * k]
-      positions[start + 1] = corners[2 * k + 1]
-      positions[start + 2] = i
-    }
-    for (let k = 0; k < 6; k++) indices[i * 6 + k] = j + triangles[k]
-  }
-  const geometry = new BufferGeometry()
-  geometry.setIndex(new BufferAttribute(indices, 1))
-  geometry.setAttribute('position', new BufferAttribute(positions, 3))
-  const mesh = new Mesh(geometry, new MeshBasicNodeMaterial())
-  mesh.frustumCulled = false
-  return mesh
-}
-
 export function createDepthCharge(settings: () => typeof depthCharge, preview: () => boolean): Preset {
-  const world = stage(phosphors, 14.1, 0.51, 0.47, -0.78)
+  const world = stage(phosphors, 11.45, 0.065)
   const { camera, scene, motion, ink } = world
   const lattice = new Lattice()
   const data = new DataTexture(lattice.height, side, side, RedFormat, FloatType)
   data.needsUpdate = true
-  const mesh = phosphorGrid()
+  const mesh = sheet(4, 3)
   scene.add(mesh)
-  const n = uniform(1), t = uniform(0), size = uniform(1), slam = uniform(0)
-  const swell = uniform(1), chop = uniform(1), shear = uniform(0), shimmer = uniform(0)
-  const id = positionGeometry.z
-  const row = id.div(n).add(0.0001).floor()
-  const uv = vec2(id.sub(row.mul(n)), row).div(n.sub(1))
-  const pos = uv.sub(0.5).mul(2)
-  const radius = pos.length()
-  const pressure = textureLoad(data, uv.mul(side - 1).round()).x
-  const swellX = sin(pos.x.mul(4.9).add(t.mul(1.87)).add(cos(pos.y.mul(4).add(t))))
-  const swellY = cos(pos.y.mul(5.8).sub(t.mul(1.32)).add(pos.x.mul(1.98)))
-  const wave = sin(radius.mul(11.4).sub(t.mul(3.3))).mul(0.44)
-  const surface = swellX.add(swellY.mul(0.68)).add(wave).mul(swell)
-    .add(sin(pos.x.mul(14).add(pos.y.mul(7)).sub(t.mul(4))).mul(chop))
-  const jab = cos(radius.mul(7.7)).mul(slam)
-  const height = surface.add(pressure).add(jab)
-  const stretch = pressure.mul(0.22).add(jab.mul(0.55)).add(5.4)
-  const xz = pos.mul(stretch).add(vec2(swellY, swellX).mul(shear))
-  const point = vec3(xz.x, height, xz.y)
-  const eye = cameraViewMatrix.mul(vec4(point, 1))
-  // Screen-facing square phosphors have a real world size and depth.
-  const light = height.mul(0.29).add(0.47).add(pressure.abs().mul(0.17))
-    .add(shimmer.mul(sin(id.mul(7).add(t.mul(8))))).clamp().mul(12).round().div(12)
-  const extent = size.mul(light.mul(0.052).add(0.072)).min(eye.z.negate().max(0))
-  mesh.material.vertexNode = cameraProjectionMatrix.mul(eye.add(vec4(positionGeometry.xy.mul(extent), 0, 0)))
-  const [deep, blue, green, ice] = ink.ramps
-  const shade = mix(deep, blue, smoothstep(0, 0.42, light))
-  const tint = mix(mix(shade, green, smoothstep(0.4, 0.68, light)), ice, smoothstep(0.75, 1, light))
-  const attenuation = smoothstep(6, 20, eye.z.negate()).mul(-0.54).add(1)
-  mesh.material.fragmentNode = vec4(varying(tint.mul(attenuation)), 1)
+  const sectors = uniform(1), rings = uniform(1), t = uniform(0), slam = uniform(0)
+  const swell = uniform(1), shear = uniform(0), shimmer = uniform(0), fracture = uniform(0)
+  const id = float(instanceIndex)
+  const row = id.div(sectors).add(0.0001).floor()
+  const column = id.sub(row.mul(sectors))
+  const depth = row.div(rings.sub(1))
+  const x = positionGeometry.x.mul(2), y = positionGeometry.y.add(0.5)
+  const ridge = x.abs().oneMinus()
+  const wave = cos(depth.mul(4 * Math.PI).sub(t.mul(2.6)))
+  const phase = column.mul(2 * Math.PI).div(sectors)
+  const flute = sin(phase.mul(5).add(t).add(depth.mul(4)))
+  const crest = wave.mul(0.65).add(flute.mul(0.35)).mul(swell)
 
-  let budget = 0, angle = 0, active = 0
+  // Every vertex of a plate samples the same point on the membrane.
+  // Pressure lifts the outer lip and separates neighboring plates.
+  const address = vec2(cos(phase), sin(phase)).mul(depth.mul(26).add(5)).add(32)
+  const pressure = textureLoad(data, address.round()).x.clamp(-2.5, 2.5)
+  const impulse = pressure.mul(0.82).add(slam.mul(wave))
+  const twist = sin(depth.mul(2 * Math.PI).sub(t.mul(1.3))).mul(0.58).add(t.mul(0.28))
+  const angle = phase.add(twist).add(shear.mul(wave)).add(impulse.mul(0.22))
+    .add(x.mul(Math.PI).div(sectors).mul(y.mul(-0.31).add(1.05)))
+  const tooth = ridge.mul(0.45).add(y.mul(0.68)).mul(crest.mul(0.42).add(1).add(fracture))
+  const radius = depth.mul(4.4).add(0.52).add(tooth).add(crest.mul(0.39))
+    .add(impulse.mul(0.44)).add(slam.mul(0.82)).max(0.12)
+  const xy = vec2(cos(angle), sin(angle)).mul(radius)
+  const z = depth.oneMinus().pow(3).mul(-4.7).add(crest.mul(1.15)).add(impulse.mul(1.56))
+    .add(ridge.mul(0.37)).sub(y.mul(0.42)).add(y.mul(impulse))
+  mesh.material.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(xy, z, 1)))
+
+  // Broken enamel, luminous leading edges and a hot band on the pressure front.
+  const surface = varying(vec4(x, y, ridge, depth))
+  const [deep, blue, cold, hot] = ink.ramps
+  const heat = varying(crest.mul(0.43).add(pressure.abs().mul(0.65)).add(0.48)).clamp()
+  const facet = step(0, surface.x).mul(0.46).add(0.54)
+  const face = mix(deep, blue, heat.mul(0.82).add(0.18)).mul(facet)
+  const lip = smoothstep(0.78, 1, surface.y)
+  const light = mix(cold, hot, smoothstep(0.63, 0.72, heat.add(shimmer)))
+  const line = step(surface.y, heat.mul(0.15).add(0.11))
+  const edge = step(0.9, surface.z).mul(0.68).max(line)
+  const trim = mix(cold, vec4(1).rgb, lip.mul(0.6))
+  const tint = mix(mix(face, light, edge), trim, lip.mul(0.84))
+  mesh.material.fragmentNode = vec4(tint.mul(surface.w.mul(-0.12).add(1)), 1)
+
+  let budget = 0, strikeAngle = 0, active = 0
   return {
     scene, camera, pixelSize: () => settings().resolution,
     resize(w, h, instances) {
@@ -99,8 +85,8 @@ export function createDepthCharge(settings: () => typeof depthCharge, preview: (
         active -= motion.elapsed
       }
       if (motion.strike) {
-        angle += 2.4 + motion.bands[2]
-        const x = Math.sin(angle) * 11, y = Math.cos(angle) * 13
+        strikeAngle += 2.4 + motion.bands[2]
+        const x = Math.sin(strikeAngle) * 11, y = Math.cos(strikeAngle) * 13
         lattice.strike(32 + x, 32 + y, motion.strike * 3.9, 8.5 * s.radius / 100)
         lattice.strike(32 - x, 32 - y, -motion.strike * 2.7, 6.5 * s.radius / 100)
         active = world.preference.matches ? 1.9 : 6 * 100 / s.damping
@@ -108,15 +94,15 @@ export function createDepthCharge(settings: () => typeof depthCharge, preview: (
       if (active > 0) data.needsUpdate = true
       const b = motion.bands
       const still = world.preference.matches
-      n.value = Math.min(s.density, budget < 1200 ? 35 : budget < 3200 ? 47 : side)
-      mesh.geometry.setDrawRange(0, n.value ** 2 * 6)
-      size.value = s.size / 100 * (1 + b[4] * 0.22 + motion.flux * 0.35)
-      slam.value = motion.recoil * 1.34
+      sectors.value = s.sectors
+      rings.value = Math.min(s.rings, budget < 1200 ? 9 : 20)
+      mesh.geometry.instanceCount = sectors.value * rings.value
+      slam.value = motion.recoil
       t.value = motion.time
-      swell.value = s.swell / 100 * (0.72 + b[0] * 0.59 + b[2] * 0.3)
-      chop.value = 0.075 + (b[3] * 0.3 + motion.snap * 0.27) * (still ? 0.2 : 1)
-      shear.value = (b[1] * 0.46 + motion.flux * 0.26) * (still ? 0.2 : 1)
-      shimmer.value = b[5] * 0.18
+      swell.value = s.swell / 100 * (0.84 + b[0] * 0.46 + b[2] * 0.26)
+      fracture.value = (b[3] * 0.52 + motion.snap * 0.4) * (still ? 0.2 : 1)
+      shear.value = (b[1] * 0.48 + motion.flux * 0.26) * (still ? 0.2 : 1)
+      shimmer.value = Math.max(b[4], b[5]) * 0.15
       return true
     },
     dispose() {
