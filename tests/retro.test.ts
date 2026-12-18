@@ -107,20 +107,43 @@ test('each retro scene reuses and disposes its geometry, material and any featur
     createSupercoil(() => supercoil, () => true),
   ]
   for (const preset of scenes) {
-    const mesh = preset.scene.children[0]
-    if (!(mesh instanceof Mesh)) throw Error('Missing mesh')
-    const geometry = vi.spyOn(mesh.geometry, 'dispose')
-    const material = vi.spyOn(mesh.material as Material, 'dispose')
+    const resources = preset.scene.children.flatMap(mesh => {
+      if (!(mesh instanceof Mesh)) throw Error('Missing mesh')
+      return [vi.spyOn(mesh.geometry, 'dispose'), vi.spyOn(mesh.material as Material, 'dispose')]
+    })
+    expect(resources.length).toBeGreaterThan(0)
     const view = new View(), audio = frame()
     for (let i = 0; i < 5; i++) {
       preset.resize(360, 240, 6400)
       audio.clock += 1 / 120
       preset.update(1 / 120, audio, view)
     }
-    expect(geometry).not.toHaveBeenCalled()
+    for (const dispose of resources) expect(dispose).not.toHaveBeenCalled()
     preset.dispose()
-    expect(geometry).toHaveBeenCalledOnce()
-    expect(material).toHaveBeenCalledOnce()
+    for (const dispose of resources) expect(dispose).toHaveBeenCalledOnce()
   }
   expect(textures).toHaveBeenCalledTimes(2)
+})
+
+test('Depth Charge scales water and spray independently without rebuilding the meshes', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const settings = { ...depthCharge, spray: 200 }
+  const scene = createDepthCharge(() => settings, () => false)
+  const [sea, spray] = scene.scene.children
+  if (!(sea instanceof Mesh && spray instanceof Mesh)) throw Error('Missing water or spray')
+  const view = new View(), audio = frame()
+  scene.resize(720, 480, 6400)
+  scene.update(0, audio, view)
+  const rows = sea.geometry.instanceCount
+  const indices = spray.geometry.drawRange.count
+  expect(indices).toBe(spray.geometry.index.count)
+  scene.resize(432, 288, 700)
+  scene.update(0, audio, view)
+  expect(sea.geometry.instanceCount).toBeLessThan(rows)
+  expect(spray.geometry.drawRange.count).toBeLessThan(indices)
+  settings.spray = 0
+  scene.update(0, audio, view)
+  expect(spray.visible).toBe(false)
+  expect(sea.visible).toBe(true)
+  scene.dispose()
 })

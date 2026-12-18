@@ -698,16 +698,24 @@ for (const gpu of [true, false]) {
         const before = await frame()
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k' }))
         const hit = await frame()
-        let lit = 0, moved = 0
+        let lit = 0, moved = 0, horizontal = 0, vertical = 0
         for (let i = 0; i < hit.length; i += 4) {
           const was = Math.max(before[i], before[i + 1], before[i + 2]) > 80
           const now = Math.max(hit[i], hit[i + 1], hit[i + 2]) > 80
-          if (was) lit++
+          if (was) {
+            lit++
+            const pixel = i / 4
+            horizontal += ((pixel % w) / w - 0.5) ** 2
+            vertical += (Math.floor(pixel / w) / h - 0.5) ** 2
+          }
           if (was !== now) moved++
         }
-        return { lit, moved, h }
+        return { lit, moved, h, spread: horizontal / vertical }
       })
       expect([Math.min(home[mode], 288), home[mode]]).toContain(result.h)
+      // The sea should span the horizon, leaving open space above it.
+      // A centered tunnel would spread the light along both axes equally.
+      if (mode === 'depth-charge') expect(result.spread).toBeGreaterThan(2)
       expect(result.lit, mode).toBeGreaterThan(500)
       expect(result.moved, mode).toBeGreaterThan(result.lit * 0.25)
     }

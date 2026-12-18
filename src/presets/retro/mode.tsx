@@ -3,7 +3,7 @@ import type { Preset } from '../../graphics/preset'
 import { Slider } from '../../ui/Slider'
 import { useStored } from '../../ui/useStored'
 import type { Visualization } from '../../ui/visualizations'
-import { createDepthCharge, phosphors } from '../depth-charge/preset'
+import { createDepthCharge, tides } from '../depth-charge/preset'
 import { createParallax, mirrors } from '../parallax/preset'
 import { createUndertow, currents } from '../undertow/preset'
 import { createSupercoil, coils } from '../supercoil/preset'
@@ -90,11 +90,11 @@ export function useUndertow() {
 }
 
 export function useDepthCharge() {
-  return useRetro('depth-charge', 'Depth Charge', 'Depth Charge. Shockwaves split concentric rings of glowing armor.',
-    depthCharge, createDepthCharge, phosphors, 'Pressure rings', {
+  return useRetro('depth-charge', 'Depth Charge', 'Depth Charge. Bass blasts send glowing spray over a rolling sea.',
+    depthCharge, createDepthCharge, tides, 'Waves & spray', {
       radius: ['Impact radius', 40, 160], tension: ['Wave speed', 25, 200], damping: ['Wave damping', 25, 200],
       resonance: ['Spring resonance', 0, 200], swell: ['Surface swell', 0, 200],
-      sectors: ['Plates per ring', 8, 48, ''], rings: ['Rings', 6, 20, ''],
+      curl: ['Breaking curl', 0, 180], spray: ['Spray density', 0, 200],
     }, previous => previous.resolution === 288 ? { ...previous, resolution: depthCharge.resolution } : previous)
 }
 

@@ -19,7 +19,7 @@ Audio stays on the device. The visualizer never records, uploads or plays it bac
 | Spectrum | `spectrum` | Drag the LED display to see a history of earlier rows. |
 | Afterglow | `afterglow` | Look down the center of the flower and watch a kick ripple along the folds. |
 | Undertow | `undertow` | Turn the whirlpool on its side to separate the live filaments from their echoes. |
-| Depth Charge | `depth-charge` | Tilt the rings sideways and trigger a kick to see the plates split and recoil. |
+| Depth Charge | `depth-charge` | Look across the waves and press **K** twice to launch two plumes of spray. |
 | Parallax | `parallax` | Zoom through a shutter, then turn around to see the other side of its mirrored blades. |
 | Supercoil | `supercoil` | Follow a pulse through the over-and-under crossings of a braided knot. |
 
@@ -33,10 +33,12 @@ Afterglow pauses its camera path and shake during manual exploration. To rejoin 
 
 ## Retro scenes
 
+![Depth Charge after a kick. Orange spray rises above a rolling sea of blue and turquoise contours.](docs/depth-charge.jpg)
+
 Under **Pixels & color**, choose a starting resolution from 192 to 720 pixels on the short edge. Settings up to 384 keep crisp pixel edges at the home view. Higher settings use smoother scaling. Zoom out and the canvas gains detail in steps, up to 1,080 pixels on the short edge within the device and quality limits. Press **0** to restore the starting resolution and view.
 
 - **Undertow** starts at 576 pixels and 170% palette speed. Bass lights up the heart of the spiral, mids fill the arms and treble brightens their tips. Pick **Cold fusion** to keep pink, violet and cyan together. Every kick reverses the current and sends a ripple through earlier waveform traces.
-- **Depth Charge** starts at 480 pixels. Thirteen rings of beveled plates ride a 65 × 65 spring grid. A kick sends opposing impulses through the grid, lifting some plates and pulling others down. Try low damping and a small impact radius to watch the wavefronts intersect.
+- **Depth Charge** starts at 480 pixels. Kicks erupt at different points on a rolling sea. Each impact sends waves across a 65 × 65 spring grid and throws glowing droplets into the air. Mids curl the crests, and treble catches the foam. Try low damping and a small impact radius to watch the waves intersect.
 - **Parallax** keeps its 240-pixel home view. Low notes close the aperture, kicks invert the folds, and upper bands carve holes and stripes in the blades. Set tunnel travel to zero to study the folds from the side.
 - **Supercoil** starts at 576 pixels. Bass stretches the knot, mids twist its ribbons and treble sends glints along their edges. Lower **Rotation speed** to watch the current run around the knot. **Weave depth** controls how far the loops reach over and under each other.
 
@@ -226,8 +228,8 @@ Headless Chromium 160.0.8195.19 under WSL ran the production build with SwiftSha
 | --- | --- | --- | ---: | ---: | ---: | ---: |
 | Undertow | 864 × 576 | WebGPU | 60.0 | 16.67 ms | 0.057 ms | 16.7 ms |
 | Undertow | 864 × 576 | WebGL2 | 60.0 | 16.67 ms | 0.060 ms | 16.8 ms |
-| Depth Charge | 720 × 480 | WebGPU | 60.0 | 16.67 ms | 0.057 ms | 16.7 ms |
-| Depth Charge | 720 × 480 | WebGL2 | 60.0 | 16.67 ms | 0.055 ms | 16.7 ms |
+| Depth Charge | 720 × 480 | WebGPU | 60.0 | 16.67 ms | 0.054 ms | 16.7 ms |
+| Depth Charge | 720 × 480 | WebGL2 | 60.0 | 16.67 ms | 0.054 ms | 16.7 ms |
 | Parallax | 720 × 480 | WebGPU | 60.0 | 16.67 ms | 0.056 ms | 16.7 ms |
 | Parallax | 720 × 480 | WebGL2 | 60.0 | 16.67 ms | 0.056 ms | 16.7 ms |
 | Supercoil | 864 × 576 | WebGPU | 60.0 | 16.67 ms | 0.059 ms | 16.8 ms |

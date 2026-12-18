@@ -10,7 +10,7 @@ export const undertow = {
 }
 
 export const depthCharge = {
-  ...common, resolution: 480, sectors: 20, rings: 13, tension: 100, damping: 100,
+  ...common, resolution: 480, curl: 100, spray: 100, tension: 100, damping: 100,
   resonance: 100, swell: 100, radius: 100,
 }
 
