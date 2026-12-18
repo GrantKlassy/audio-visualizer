@@ -1,4 +1,4 @@
-# audio-visualizer · [GitHub Pages](https://grantklassy.github.io/audio-visualizer/)
+# audio-visualizer · [audio.grantklassy.com](https://audio.grantklassy.com/)
 
 ## Choose an input
 
@@ -247,4 +247,4 @@ The performance intervals measure animation frame callbacks. Hardware WebGPU, hi
 
 [The workflow](.github/workflows/pages.yml) builds and tests pull requests and main. Successful main runs upload only `dist/` and deploy through the GitHub Pages environment. Pages uses GitHub Actions as its source with HTTPS enforced. Vite emits relative asset URLs and a separate hashed worklet via `?worker&url`. Three generates the shaders locally. No production backend, database, secrets, custom headers or external asset hosts are needed.
 
-The current site uses the standard project URL. For a future root custom domain, set the domain in Pages, follow [GitHub's DNS instructions](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site) in Cloudflare, verify the domain and enable HTTPS when its certificate is ready. The same build works at either path.
+GitHub Pages serves the visualizer at [audio.grantklassy.com](https://audio.grantklassy.com/). In Cloudflare, the DNS-only `CNAME` record for `audio` points to `grantklassy.github.io`, following [GitHub’s subdomain instructions](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site#configuring-a-subdomain).
